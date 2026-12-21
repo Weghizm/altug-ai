@@ -475,101 +475,151 @@ Antworte AUSSCHLIESSLICH als reines JSON:
 
 def _mock_oral_case(focus_kb: Optional[str] = None, language: str = "de") -> Dict[str, Any]:
     is_de = language == "de"
+    vignette_de = (
+        "Frau Ingrid B., 72 Jahre alt, 76 kg, wird zur Implantation einer Knie-Endoprothese (Knie-TEP) aufgenommen. "
+        "Sie ist grundsätzlich nüchtern, wirkt jedoch sehr nervös und angespannt. In ihrer Akte ist dokumentiert, dass sie unter chronischem Sodbrennen (Reflux) leidet und am Morgen der Operation noch einen Schluck Wasser zur Tabletteneinnahme getrunken hat. Aufgrund des erhöhten Aspirationsrisikos entscheidet sich der Anästhesist für eine Allgemeinanästhesie mit Rapid Sequence Induction (RSI).\n\n"
+        "Da momentan kein Einleitungsraum zur Verfügung steht, muss die Narkose direkt im OP-Saal eingeleitet werden. Die ATA begleitet Frau B. daher direkt in den Saal, überprüft das Narkosegerät nach DGAI-Standard, bereitet die Materialien für die Narkoseeinleitung sowie die Intubation vor und schließt die Patientin an das Standardmonitoring (EKG, NIBP, SpO2) an.\n\n"
+        "Während der Vorbereitung bemerkt die ATA, dass auf dem OP-Plan ‚linkes Knie‘ vermerkt ist, auf dem schriftlichen Aufklärungsbogen jedoch ‚rechtes Knie‘ steht. Auf ruhige Nachfrage bestätigt Frau B. eindeutig, dass das linke Knie operiert werden soll.\n\n"
+        "In der Vorbereitungsphase entsteht zudem ein Konflikt zwischen der ATA und der OTA: Aufgrund von Personalmangel sind beide unter hohem Zeitdruck. Die OTA erwartet sofortige Hilfe beim Aufbau des sterilen Instrumententisches, während die ATA zeitgleich die RSI-Einleitung vorbereiten und die Atemwegssicherung kontrollieren muss.\n\n"
+        "Zusätzlich beobachtet die ATA, dass ein Mitarbeiter nach dem Betreten des OP-Saals Materialien anfasst, ohne zuvor eine hygienische Händedesinfektion durchgeführt zu haben. Im anschließenden Gespräch erfährt sie, dass vor wenigen Wochen ein Mitarbeiter fristlos gekündigt wurde, weil er wiederholt Hygieneregeln missachtet und trotz mehrfacher Abmahnungen keine Einsicht gezeigt hatte."
+    )
+    vignette_tr = (
+        "72 yaşındaki kadın hasta (76 kg), diz protezi implantasyonu (Knie-TEP) ameliyatı için ameliyathaneye alınmıştır. "
+        "Temel açlık süresi tam olmakla birlikte hasta oldukça gergin ve endişelidir. Dosyasında kronik reflü (mide yanması) öyküsü bulunduğu ve operasyon sabahı ilacıyla birlikte bir yudum su içtiği kayıtlıdır. Artmış aspirasyon riski nedeniyle anestezi uzmanı Rapid Sequence Induction (RSI) ile genel anestezi uygulanmasına karar verir.\n\n"
+        "O sırada indüksiyon odası dolu olduğundan anestezi indüksiyonunun doğrudan ameliyat salonunda (OP-Saal) yapılması gerekmektedir. ATA hastayı salona alır, anestezi cihazını DGAI standardına göre kontrol eder, indüksiyon ve entübasyon malzemelerini hazırlar ve hastayı standart monitörizasyona (EKG, NIBP, SpO2) bağlar.\n\n"
+        "Hazırlık sırasında ATA, ameliyat listesinde 'sol diz' yazdığını, ancak yazılı aydınlatılmış onam formunda 'sağ diz' işaretlendiğini fark eder. Hastaya sakin bir şekilde sorulduğunda hasta sol dizinden ameliyat olacağını net biçimde doğrular.\n\n"
+        "Aynı hazırlık sürecinde personel yetersizliği nedeniyle ATA ile OTA arasında gerilim yaşanır: OTA steril masanın kurulumu için acil destek beklerken, ATA eş zamanlı olarak RSI indüksiyonunu ve havayolu güvenliği malzemelerini hazırlamak zorundadır.\n\n"
+        "Buna ek olarak ATA, salona giren bir personelin hijyenik el dezenfeksiyonu yapmadan malzemelere dokunduğunu gözlemler. Sonrasındaki konuşmada, birkaç hafta önce hijyen kurallarını tekrar tekrar ihlal eden ve uyarılara (Abmahnung) rağmen tutumunu değiştirmeyen bir çalışanın iş akdinin derhal (fristlos) feshedildiğini öğrenir."
+    )
+
     return {
         "case_id": f"oral-mock-{uuid.uuid4().hex[:6]}",
         "language": language,
         "title": (
-            "Elektive laparoskopische Cholezystektomie bei KHK & Penicillin-Allergie"
+            "Knie-TEP mit RSI, Seiten-Diskrepanz, Teamkonflikt & Hygieneverstoß"
             if is_de
-            else "KAH ve Penisilin Alerjisi Olan Hastada Elektif Laparoskopik Kolesistektomi"
+            else "Knie-TEP Vakası: RSI, Taraf Tutarsızlığı, Ekip Çatışması & Hijyen İhlali"
         ),
-        "setting": "Zentral-OP / Viszeralchirurgie" if is_de else "Merkez Ameliyathane / Viseral Cerrahi",
-        "patient_vignette": (
-            "Frau M., 64 Jahre, 78 kg, 165 cm, geplante elektive laparoskopische Cholezystektomie. Vorerkrankungen: KHK (Stent vor 2 Jahren, ASS 100 mg weitergeführt), arterielle Hypertonie (Ramipril am OP-Tag pausiert), Typ-2-Diabetes (Metformin vor 48h abgesetzt). Bekannte Penicillin-Allergie (Exanthem). Nüchtern seit 22:00 Uhr. Patientin wirkt stark verunsichert und spricht nur gebrochen Deutsch."
-            if is_de
-            else "64 yaşında kadın hasta (78 kg, 165 cm), planlı elektif laparoskopik kolesistektomi. Özgeçmiş: KAH (2 yıl önce stent, ASA 100 mg devam), hipertansiyon (Ramipril sabah kesildi), Tip-2 DM (Metformin 48 saat önce kesildi). Bilinen penisilin alerjisi mevcut. Açlık süresi tam (6s/2s). Hasta ameliyat öncesi oldukça endişeli ve Almanca iletişimde zorlanıyor."
-        ),
-        "vitals_and_labs": "RR 142/84 mmHg, HF 76/min, SpO2 97% (Raumluft), ASA III, Mallampati II, Hb 12,4 g/dl, K+ 4,3 mmol/l, Kreatinin 0,9 mg/dl.",
+        "setting": "Zentral-OP / Orthopädie" if is_de else "Merkez Ameliyathane / Ortopedi",
+        "patient_vignette": vignette_de if is_de else vignette_tr,
+        "vitals_and_labs": "RR 148/86 mmHg, HF 84/min, SpO2 97% (Raumluft), ASA III, Mallampati II, Hb 12,1 g/dl, K+ 4,2 mmol/l, Kreatinin 0,9 mg/dl.",
         "prep_checklist": [
-            "DGAI-Gerätecheck & Arbeitsplatzvorbereitung (KB 1)" if is_de else "DGAI cihaz kontrolü ve çalışma alanı hazırlığı (KB 1)",
-            "Narkoseführung & Medikamentenwahl bei KHK / Allergie (KB 2)" if is_de else "KAH ve alerjiye göre anestezi ve ilaç seçimi (KB 2)",
-            "Aufklärung, Team Time-Out & BtMG-Dokumentation (KB 5)" if is_de else "Aydınlatma, Team Time-Out ve BtMG belgeleme (KB 5)",
-            "Empathische Kommunikation trotz Sprachbarriere & RKI-Hygiene (KB 6 & KB 8)" if is_de else "Dil bariyerine rağmen empatik iletişim ve RKI hijyeni (KB 6 & KB 8)",
+            "Intubationsmaterialien (ohne Medikamente) & schwieriger Atemweg (KB 1 / KB 2)" if is_de else "Entübasyon malzemeleri (ilaçsız) ve zor havayolu hazırlığı (KB 1 / KB 2)",
+            "Patientensicherheit & Verwechslungsprävention / WHO Team Time-Out (KB 1 / KB 5)" if is_de else "Hasta güvenliği ve taraf karışıklığını önleme / WHO Team Time-Out (KB 1 / KB 5)",
+            "Arbeitsrecht (Pflichten & ordentliche vs. außerordentliche Kündigung) (KB 5)" if is_de else "İş hukuku (işveren/çalışan yükümlülükleri & fesih türleri) (KB 5)",
+            "ATA-OTA Konfliktmanagement & WHO 5 Momente der Händehygiene (KB 6 / KB 8)" if is_de else "ATA-OTA ekip çatışması ve WHO 5 an el hijyeni (KB 6 / KB 8)",
         ],
         "questions": [
             {
+                "id": "q1",
                 "kb_id": "KB1",
                 "kb_label": "KB 1 – Strukturieren, Planen & Ausführen (200 Std.)",
                 "question": (
-                    "Welche Schritte führen Sie vor Eintreffen der Patientin am Narkosearbeitsplatz gemäß DGAI-Standard durch?"
+                    "Welche Materialien (ohne Medikamente) benötigen Sie für die orale Intubation und welche Aufgabe haben sie? Nennen Sie zudem vier Intubationshilfen bei schwierigem Atemweg."
                     if is_de
-                    else "Hasta gelmeden önce anestezi çalışma alanında DGAI standardına göre hangi hazırlık ve kontrolleri yaparsınız?"
+                    else "Oral entübasyon için (ilaçlar hariç) hangi malzemelere ihtiyaç vardır ve görevleri nelerdir? Zor havayolu durumunda kullanılacak 4 entübasyon yardımcısını açıklayın."
                 ),
-                "hints": ["Gerätecheck", "Absaugung & Beutel", "Monitoring & Lagerung"],
+                "hints": ["Laryngoskop, Endotrachealtubus, Führungsstab, Blockerspritze, Absaugung", "Videolaryngoskop, Bougie, McCoy, Larynxmaske/Fastrach"],
                 "model_answer": (
-                    "Vollständiger Narkosegeräte-Kurzcheck nach DGAI (Dichtigkeit, O2-Sensor, CO2-Absorber, Beatmungsbeutel/Handbeatmung), Prüfung der Absaugung, Bereitstellung Intubationsbesteck inkl. Videolaryngoskop, Vorbereitung Standardmonitoring (EKG, NIBP, SpO2, Kapnographie, Temperatur), Medikamente nach 4-Augen-Prinzip etikettiert aufziehen."
+                    "Materialien: Laryngoskop mit passendem Spatel (z.B. Macintosh 3), Endotrachealtubus (Blockung vorab geprüft) + Ersatzgröße, Führungsstab, 10-ml-Blockerspritze, Stethoskop + Kapnographie, Fixiermaterial, funktionstüchtige Absaugung mit Yankauer, Beatmungsbeutel/Maske. Hilfen bei schwierigem Atemweg: 1. Videolaryngoskop, 2. Einführhilfe/Bougie (Eschmann-Stab), 3. McCoy-Spatel oder andere Spatelgröße, 4. Supraglottische Atemwegshilfe (Larynxmaske/Larynxtubus) bzw. Fiberoptik."
                     if is_de
-                    else "DGAI kısa cihaz kontrolü (kaçak testi, O2 sensörü, CO2 absorbanı, ambu balonu), aspiratör kontrolü, entübasyon ve video laringoskop hazırlığı, standart monitörizasyon (EKG, NIBP, SpO2, kapnografi, ısı) ve ilaçların 4 göz prensibiyle etiketlenerek hazırlanması."
+                    else "Malzemeler: Laringoskop ve uygun blade, endotrakeal tüp (kafı test edilmiş) + yedek boy, stile, 10 ml kaf enjektörü, stetoskop + kapnografi, tespit bandı, çalışır aspiratör (Yankauer), ambu + maske. Zor havayolu yardımcıları: 1. Video laringoskop, 2. Bougie (kılavuz), 3. McCoy veya farklı boy blade, 4. Supraglottik havayolu (LMA/laringeal tüp) veya fiberoptik."
                 ),
             },
             {
+                "id": "q2",
+                "kb_id": "KB1",
+                "kb_label": "KB 1 – Patientensicherheit & Ablauf",
+                "question": (
+                    "Im Fallbeispiel wäre es beinahe zu einer Verwechslung der Operationsseite gekommen. Welche konkreten Maßnahmen erhöhen die Patientensicherheit im OP?"
+                    if is_de
+                    else "Vakada neredeyse yanlış taraf cerrahisi yaşanacaktı. Ameliyathanede hasta güvenliğini artıran somut önlemler nelerdir?"
+                ),
+                "hints": ["WHO-Checkliste (Sign-In / Team Time-Out)", "Seitenmarkierung", "Patientenarmband & Aktenabgleich"],
+                "model_answer": (
+                    "Konsequente Anwendung der WHO-OP-Checkliste (Sign-In, Team Time-Out vor Schnitt, Sign-Out), eindeutige Patientenidentifikation über Armband + aktive Befragung, präoperative Seitenmarkierung durch den Operateur am wachen Patienten, Abgleich von OP-Plan und Aufklärungsbogen (bei Diskrepanz sofortiger Stopp bis zur Klärung durch Operateur)."
+                    if is_de
+                    else "WHO ameliyat güvenlik kontrol listesinin (Sign-In, kesi öncesi Team Time-Out, Sign-Out) eksiksiz uygulanması, bileklik ve sözlü doğrulama, hasta uyanıkken cerrah tarafından taraf işaretlemesi, OP planı ile onam formunun çapraz kontrolü (uyumsuzlukta cerrah netleştirene kadar durdurma)."
+                ),
+            },
+            {
+                "id": "q3",
                 "kb_id": "KB2",
                 "kb_label": "KB 2 – Diagnostik, Therapie & Pharmakologie (100 Std.)",
                 "question": (
-                    "Welches Narkose- und Atemwegsmanagement wählen Sie und worauf achten Sie bei der Antibiotikaprophylaxe und KHK?"
+                    "Warum wird hier eine RSI durchgeführt und wie läuft sie ab? Erklären Sie außerdem das Prinzip der balancierten Anästhesie und nennen Sie die typischen Medikamentengruppen."
                     if is_de
-                    else "Bu hastada hangi anestezi ve havayolu yöntemini seçersiniz; KAH ve antibiyotik profilaksisinde nelere dikkat edersiniz?"
+                    else "Bu hastada neden RSI uygulanıyor ve adımları nelerdir? Ayrıca dengeli anestezi (balancierte Anästhesie) prensibini ve kullanılan ilaç gruplarını açıklayın."
                 ),
-                "hints": ["ITN wegen Pneumoperitoneum", "Penicillin-Allergie", "Blutdruckstabilität"],
+                "hints": ["Aspirationsschutz (Reflux)", "Präoxygenierung, keine Zwischenbeatmung, Rocuronium/Succinylcholin", "Hypnotikum + Opioid + Relaxanz + Inhalationsanästhetikum"],
                 "model_answer": (
-                    "Allgemeinanästhesie mit endotrachealer Intubation (ITN) aufgrund des Pneumoperitoneums (Aspirationsschutz, kontrollierte Beatmung). Behutsame Einleitung (z.B. Propofol titriert + Sufentanil + Rocuronium) zur Vermeidung von Hypotonien bei KHK. Bei Penicillin-Allergie Rücksprache wegen alternativer Prophylaxe (z.B. Clindamycin/Metronidazol nach Hausstandard)."
+                    "RSI wegen erhöhtem Aspirationsrisiko (Reflux + Flüssigkeit am Morgen): 3-5 Min. Präoxygenierung (FiO2 1,0), zügige Gabe von Hypnotikum (Propofol) + schnellem Relaxanz (Rocuronium 1,0–1,2 mg/kg oder Succinylcholin) + Opioid, Verzicht auf Maskenzwischenbeatmung, zügige Intubation unter Absaugbereitschaft. Balancierte Anästhesie: Kombination aus intravenösem Opioid (z.B. Sufentanil/Fentanyl), volatilem Anästhetikum (z.B. Sevofluran/Desfluran) zur Hypnose und Muskelrelaxanz (z.B. Rocuronium) zur optimalen Steuerbarkeit."
                     if is_de
-                    else "Pnömoperitonyum nedeniyle endotrakeal entübasyonlu (ITN) genel anestezi. KAH nedeniyle hipotansiyondan kaçınarak titre edilmiş indüksiyon (Propofol + Sufentanil + Rocuronium). Penisilin alerjisi nedeniyle alternatif antibiyotik (örn. Klindamisin/Metronidazol) teyidi."
+                    else "RSI nedeni: Reflü ve sabah su alımı nedeniyle aspirasyon riski. Adımlar: 3-5 dk %100 O2 preoksijenasyon, hızlı hipnotik (Propofol) + hızlı kas gevşetici (Rocuronium 1.0-1.2 mg/kg veya Süksinilkolin) + opioid, ara maske ventilasyonu yapmadan aspiratör hazır şekilde hızlı entübasyon. Dengeli anestezi: İntravenöz opioid (Sufentanil/Fentanil) + volatil anestezik (Sevofluran/Desfluran) + kas gevşetici (Rocuronium) kombinasyonu."
                 ),
             },
             {
+                "id": "q4",
                 "kb_id": "KB5",
-                "kb_label": "KB 5 – Rechtliche Vorgaben & Qualität (50 Std.)",
+                "kb_label": "KB 5 – Rechtliche Vorgaben & Arbeitsrecht (50 Std.)",
                 "question": (
-                    "Welche rechtlichen Prüfpunkte kontrollieren Sie vor Einleitung (WHO-Checkliste, Aufklärung, BtMG)?"
+                    "Beschreiben Sie die wichtigsten Pflichten von Arbeitgeber und Arbeitnehmer im Arbeitsverhältnis und erklären Sie den Unterschied zwischen ordentlicher und außerordentlicher (fristloser) Kündigung."
                     if is_de
-                    else "İndüksiyon öncesi hangi hukuki ve kalite kontrol noktalarını doğrularsınız (WHO kontrol listesi, onam, BtMG)?"
+                    else "İş ilişkisinde işveren ve çalışanın temel yükümlülüklerini açıklayın; olağan (ordentliche) ve olağanüstü/derhal (außerordentliche/fristlose) fesih arasındaki farkı belirtin."
                 ),
-                "hints": ["Einwilligung § 630d BGB", "Team Time-Out", "BtMG-Nachweis"],
+                "hints": ["Arbeitspflicht, Treuepflicht / Fürsorgepflicht, Vergütung", "Kündigungsfrist vs. wichtiger Grund (§ 626 BGB), Abmahnung"],
                 "model_answer": (
-                    "Prüfung der rechtswirksamen schriftlichen Aufklärung und Einwilligung (Anästhesie + Chirurgie, § 630d/e BGB), Patientenidentifikation am Armband, WHO Sign-In / Team Time-Out, lückenlose Dokumentation von Betäubungsmitteln (Sufentanil/Piritramid) im BtM-Buch nach BtMG."
+                    "Arbeitnehmerpflichten: Arbeitspflicht, Gehorsams-/Weisungsfolgepflicht, Verschwiegenheit, Einhaltung von Hygiene- und Arbeitsschutzregeln. Arbeitgeberpflichten: Vergütungspflicht, Fürsorgepflicht (Schutz von Gesundheit/Sicherheit, Bereitstellung von Schutzkleidung). Ordentliche Kündigung: Einhaltung gesetzlicher/vertraglicher Kündigungsfristen. Außerordentliche (fristlose) Kündigung (§ 626 BGB): Beendigung ohne Frist aus wichtigem Grund (z.B. beharrliche Hygieneverstöße nach Abmahnung, Patientengefährdung)."
                     if is_de
-                    else "Yazılı anestezi ve cerrahi aydınlatma/onam belgelerinin (§ 630d/e BGB) kontrolü, hasta bilekliği doğrulaması, WHO Sign-In / Team Time-Out ve narkotik ilaçların (Sufentanil/Piritramid) BtMG defterine eksiksiz kaydı."
+                    else "Çalışan yükümlülükleri: İş görme, talimatlara uyma, sır saklama, hijyen ve iş güvenliği kurallarına uyma. İşveren yükümlülükleri: Ücret ödeme, gözetme/koruma borcu (koruyucu ekipman, iş sağlığı). Olağan fesih: Yasal/sözleşmesel ihbar sürelerine uyularak yapılır. Olağanüstü (derhal) fesih (§ 626 BGB): İhbar süresi olmadan haklı/ağır sebeple (örn. uyarılara rağmen ısrarlı hijyen ihlali, hasta güvenliğini tehlikeye atma) yapılır."
                 ),
             },
             {
+                "id": "q5",
                 "kb_id": "KB6",
-                "kb_label": "KB 6 – Patientenkommunikation & Ethik (50 Std.)",
+                "kb_label": "KB 6 – Kommunikation & Teamkonflikt (50 Std.)",
                 "question": (
-                    "Wie gehen Sie in der Einleitung mit der starken Angst und der Sprachbarriere der Patientin um?"
+                    "Im Fallbeispiel entsteht ein Konflikt zwischen ATA und OTA. Beschreiben Sie Aufgaben und Erwartungen beider Berufsgruppen sowie typische Konfliktursachen im OP und Lösungsansätze."
                     if is_de
-                    else "İndüksiyon odasında hastanın yoğun endişesi ve dil bariyeriyle nasıl başa çıkarsınız?"
+                    else "Vakada ATA ve OTA arasında bir çatışma yaşanıyor. İki meslek grubunun görev ve beklentilerini, ameliyathanedeki çatışma nedenlerini ve çözüm yollarını açıklayın."
                 ),
-                "hints": ["Ruhige Atmosphäre", "Einfache Sprache / Dolmetscher", "Ankündigen von Maßnahmen"],
+                "hints": ["ATA: Patient & Narkose; OTA: Steriltisch & Instrumente", "Personalmangel, Zeitdruck, Rollenklärung, Ich-Botschaften"],
                 "model_answer": (
-                    "Ruhige, wertschätzende Atmosphäre schaffen, Augenkontakt halten, jeden Schritt (EKG, Zugang, Sauerstoffmaske) vorab in einfacher, klarer Sprache ankündigen. Bei Bedarf Sprachmittler/Dolmetscher-Tool oder zweisprachiges Personal hinzuziehen, Sicherheitsgefühl vermitteln."
+                    "ATA fokussiert auf Patientensicherheit, Narkoseeinleitung, Monitoring und Atemweg; OTA auf sterile Tischvorbereitung, Instrumentarium und OP-Ablauf. Konfliktursachen: Personalmangel, Zeitdruck, fehlende Prioritätenabsprache, Missverständnisse über Zuständigkeiten. Lösung: Ruhige, sachliche Kommunikation (Ich-Botschaften), klare Priorisierung der Patientensicherheit, ggf. Hinzuziehen von Koordinator/Saalaufsicht."
                     if is_de
-                    else "Sakin ve güven verici bir ortam sağlamak, göz teması kurmak, her işlemi (EKG, damar yolu, oksijen maskesi) önceden sade bir dille açıklamak; gerekirse tercüman veya iki dilli ekip desteği kullanmak."
+                    else "ATA hasta güvenliği, anestezi indüksiyonu, monitör ve havayoluna odaklanır; OTA steril masa, cerrahi aletler ve operasyon akışına odaklanır. Çatışma nedenleri: Personel eksikliği, zaman baskısı, görev belirsizliği. Çözüm: Sakin ve yapıcı iletişim (ben-dili), hasta güvenliğine göre önceliklendirme ve gerekirse sorumlu hemşire/koordinatör desteği."
                 ),
             },
             {
+                "id": "q6",
                 "kb_id": "KB8",
-                "kb_label": "KB 8 – Hygiene & AEMP/ZSVA (50 Std.)",
+                "kb_label": "KB 8 – Hygiene & Infektionsschutz (50 Std.)",
                 "question": (
-                    "Welche Hygienemaßnahmen nach RKI beachten Sie bei Venenverweilkanüle, Intubation und Geräteaufbereitung?"
+                    "Warum ist Hygiene im Krankenhaus so wichtig, welche Folgen hat mangelnde Hygiene und was sind die 4 wichtigsten Übertragungswege von Keimen?"
                     if is_de
-                    else "Damar yolu açma, entübasyon ve cihazların temizliğinde RKI'ya göre hangi hijyen kurallarını uygularsınız?"
+                    else "Hastanede hijyen neden kritiktir, yetersiz hijyenin sonuçları nelerdir ve mikroorganizmaların 4 temel bulaşma yolu hangileridir?"
                 ),
-                "hints": ["5 Momente", "Hautdesinfektion Einwirkzeit", "Laryngoskop-Aufbereitung"],
+                "hints": ["Nosokomiale Infektionen, Sepsis, Kosten/Verweildauer", "Kontakt, Tröpfchen, Aerosol/Luft, Blut/Parenteral"],
                 "model_answer": (
-                    "Händedesinfektion nach den 5 Momenten der WHO vor aseptischen Tätigkeiten. Bei PVK-Anlage Einwirkzeit des Hautdesinfektionsmittels (mind. 15-30 Sek.) einhalten, nicht nachpalpieren. Kontaminierte Atemwegsmaterialien (Spatel/Videolaryngoskop) direkt sachgerecht zur Aufbereitung (AEMP/ZSVA) gemäß KRINKO zuführen."
+                    "Bedeutung: Schutz vor nosokomialen Infektionen (z.B. Wundinfektion, Pneumonie, Sepsis), Vermeidung von Morbidität, Mortalität und verlängerter Liegedauer. 4 Hauptübertragungswege: 1. Kontaktübertragung (direkt/indirekt über Hände/Flächen), 2. Tröpfchenübertragung, 3. Aerogene Übertragung (Aerosole), 4. Parenterale/Blut-Übertragung (z.B. Nadelstichverletzung)."
                     if is_de
-                    else "Aseptik işlemler öncesi WHO 5 an el hijyeni. Periferik kateterde cilt dezenfektanı etki süresine (en az 15-30 sn) uymak ve tekrar elle dokunmamak. Kullanılan laringoskop bıçağı gibi malzemeleri KRINKO kurallarına uygun şekilde AEMP/ZSVA'ya göndermek."
+                    else "Önemi: Nozokomiyal enfeksiyonları (yara enfeksiyonu, pnömoni, sepsis) önlemek, morbidite/mortalite ve yatış süresini azaltmak. 4 temel bulaşma yolu: 1. Temas (doğrudan/dolaylı el ve yüzeyler), 2. Damlacık, 3. Hava/Aerosol, 4. Parenteral/Kan yolu (örn. iğne batması)."
+                ),
+            },
+            {
+                "id": "q7",
+                "kb_id": "KB8",
+                "kb_label": "KB 8 – Händehygiene nach WHO (50 Std.)",
+                "question": (
+                    "Nennen Sie die 5 Momente der hygienischen Händedesinfektion nach WHO und die korrekte Einwirkzeit."
+                    if is_de
+                    else "WHO'ya göre hijyenik el dezenfeksiyonunun 5 anını (5 Momente) ve doğru etki süresini sayın."
+                ),
+                "hints": ["Vor/Nach Patientenkontakt", "Vor aseptischen Tätigkeiten", "Nach Kontakt mit infektiösem Material / Patientenumgebung"],
+                "model_answer": (
+                    "Die 5 Momente der WHO: 1. Vor Patientenkontakt, 2. Vor aseptischen Tätigkeiten (z.B. PVK, ZVK, Intubation), 3. Nach Kontakt mit potenziell infektiösem Material, 4. Nach Patientenkontakt, 5. Nach Kontakt mit der unmittelbaren Patientenumgebung. Einwirkzeit: i.d.R. 30 Sekunden mit ausreichend Alkoholpräparat."
+                    if is_de
+                    else "WHO 5 Anı: 1. Hasta temasından önce, 2. Aseptik işlemlerden önce (damar yolu, entübasyon vb.), 3. Enfeksiyöz materyal riski sonrası, 4. Hasta temasından sonra, 5. Hasta çevresiyle temastan sonra. Etki süresi: Yeterli miktarda alkol bazlı solüsyonla genellikle 30 saniye."
                 ),
             },
         ],
@@ -580,13 +630,15 @@ def _mock_evaluate_oral(case_data: Dict[str, Any], user_answers: Dict[str, str],
     questions = case_data.get("questions", [])
     kb_evals = []
     total_score = 0
-    for q in questions:
+    for i, q in enumerate(questions):
+        qid = q.get("id") or f"q{i+1}"
         kb_id = q.get("kb_id", "")
-        ans = (user_answers or {}).get(kb_id, "").strip()
+        ans = ((user_answers or {}).get(qid) or (user_answers or {}).get(kb_id) or "").strip()
         length_score = min(92, max(35, len(ans) // 2 + 40)) if ans else 20
         grade = round(max(1.0, min(5.5, 5.5 - (length_score / 22.0))), 1)
         total_score += grade
         kb_evals.append({
+            "id": qid,
             "kb_id": kb_id,
             "grade": grade,
             "score_percent": length_score,
