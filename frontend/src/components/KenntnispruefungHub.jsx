@@ -674,12 +674,23 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
                     <span className="text-[11px] font-bold text-blue-400 uppercase">{oralCase.setting}</span>
                     <h3 className="text-lg font-black text-slate-100">{oralCase.title}</h3>
                   </div>
-                  {oralStep === 'prep' && (
-                    <div className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-300 text-xs font-bold">
-                      <Clock className="w-3.5 h-3.5" />
-                      <span>{isDe ? 'Vorbereitungszeit' : 'Hazırlık Süresi'}: {formatTimer(prepSeconds)}</span>
-                    </div>
-                  )}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border ${
+                      oralCase.is_mock
+                        ? 'bg-amber-500/15 border-amber-500/30 text-amber-300'
+                        : 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300'
+                    }`}>
+                      {oralCase.is_mock
+                        ? (isDe ? '📋 Demo-Modus (API-Key in Einstellungen)' : '📋 Demo Modu (Ayarlar’dan API Key Girin)')
+                        : '⚡ Gemini AI'}
+                    </span>
+                    {oralStep === 'prep' && (
+                      <div className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-300 text-xs font-bold">
+                        <Clock className="w-3.5 h-3.5" />
+                        <span>{isDe ? 'Vorbereitungszeit' : 'Hazırlık Süresi'}: {formatTimer(prepSeconds)}</span>
+                      </div>
+                    )}
+                  </div>
                 </div>
 
                 <p className="text-xs sm:text-sm text-slate-200 leading-relaxed bg-slate-950/70 border border-slate-800 rounded-xl p-3.5 whitespace-pre-line">
@@ -921,9 +932,20 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
                     </span>
                     <h3 className="text-lg font-black text-slate-100">{pracScenario.op_title}</h3>
                   </div>
-                  <span className="px-2.5 py-1 rounded-lg bg-slate-800 text-xs font-bold text-slate-300">
-                    {pracScenario.urgency === 'emergency' ? '🚨 NOTFALL' : '📅 ELEKTIV'}
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <span className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border ${
+                      pracScenario.is_mock
+                        ? 'bg-amber-500/15 border-amber-500/30 text-amber-300'
+                        : 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300'
+                    }`}>
+                      {pracScenario.is_mock
+                        ? (isDe ? '📋 Demo-Modus' : '📋 Demo Modu')
+                        : '⚡ Gemini AI'}
+                    </span>
+                    <span className="px-2.5 py-1 rounded-lg bg-slate-800 text-xs font-bold text-slate-300">
+                      {pracScenario.urgency === 'emergency' ? '🚨 NOTFALL' : '📅 ELEKTIV'}
+                    </span>
+                  </div>
                 </div>
                 <p className="text-xs text-slate-200">{pracScenario.patient_summary}</p>
                 <div className="text-xs text-teal-300 font-mono bg-slate-950/70 border border-slate-800 rounded-xl px-3 py-2">

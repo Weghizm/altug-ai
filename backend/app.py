@@ -133,8 +133,10 @@ def get_effective_model_name(explicit_model: Optional[str] = None) -> str:
     """
     Model adı temizleme ve doğrulama.
     """
-    model = (explicit_model or get_setting("model_name") or "gemini-3.5-flash-lite").replace("models/", "").strip()
-    return model if model else "gemini-3.5-flash-lite"
+    model = (explicit_model or get_setting("model_name") or "gemini-2.5-flash").replace("models/", "").strip()
+    if model in ("gemini-3.5-flash-lite", "gemini-3.6-flash", ""):
+        return "gemini-2.5-flash"
+    return model
 
 # ----------------- ENDPOINT'LER -----------------
 
@@ -1038,7 +1040,7 @@ def get_kp_curriculum_endpoint():
 @app.post("/api/kp/oral/generate")
 async def generate_kp_oral_endpoint(req: KpOralGenerateRequest):
     api_key = get_effective_api_key()
-    model_name = get_setting("model_name", "gemini-2.5-flash")
+    model_name = get_effective_model_name()
     case_data = await generate_oral_case(
         focus_kb=req.focus_kb,
         doc_id=req.doc_id,
@@ -1051,7 +1053,7 @@ async def generate_kp_oral_endpoint(req: KpOralGenerateRequest):
 @app.post("/api/kp/oral/evaluate")
 async def evaluate_kp_oral_endpoint(req: KpOralEvaluateRequest):
     api_key = get_effective_api_key()
-    model_name = get_setting("model_name", "gemini-2.5-flash")
+    model_name = get_effective_model_name()
     evaluation = await evaluate_oral_exam(
         case_data=req.case_data,
         user_answers=req.user_answers,
@@ -1073,7 +1075,7 @@ async def evaluate_kp_oral_endpoint(req: KpOralEvaluateRequest):
 @app.post("/api/kp/practical/generate")
 async def generate_kp_practical_endpoint(req: KpPracticalGenerateRequest):
     api_key = get_effective_api_key()
-    model_name = get_setting("model_name", "gemini-2.5-flash")
+    model_name = get_effective_model_name()
     scenario = await generate_practical_scenario(
         domain_id=req.domain_id,
         urgency=req.urgency or "elective",
@@ -1087,7 +1089,7 @@ async def generate_kp_practical_endpoint(req: KpPracticalGenerateRequest):
 @app.post("/api/kp/practical/evaluate")
 async def evaluate_kp_practical_endpoint(req: KpPracticalEvaluateRequest):
     api_key = get_effective_api_key()
-    model_name = get_setting("model_name", "gemini-2.5-flash")
+    model_name = get_effective_model_name()
     evaluation = await evaluate_practical_exam(
         scenario_data=req.scenario_data,
         user_actions=req.user_actions,
@@ -1109,7 +1111,7 @@ async def evaluate_kp_practical_endpoint(req: KpPracticalEvaluateRequest):
 @app.post("/api/kp/oral/translate")
 async def translate_kp_oral_endpoint(req: KpTranslateRequest):
     api_key = get_effective_api_key()
-    model_name = get_setting("model_name", "gemini-2.5-flash")
+    model_name = get_effective_model_name()
     translated = await translate_oral_case(
         case_data=req.data,
         target_language=req.target_language,
@@ -1121,7 +1123,7 @@ async def translate_kp_oral_endpoint(req: KpTranslateRequest):
 @app.post("/api/kp/practical/translate")
 async def translate_kp_practical_endpoint(req: KpTranslateRequest):
     api_key = get_effective_api_key()
-    model_name = get_setting("model_name", "gemini-2.5-flash")
+    model_name = get_effective_model_name()
     translated = await translate_practical_scenario(
         scenario_data=req.data,
         target_language=req.target_language,

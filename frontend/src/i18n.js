@@ -15,7 +15,7 @@ export const translations = {
     tabHistory: "Sonuçlar & Karne",
     
     // Status
-    geminiActive: "Gemini 3.6 Aktif",
+    geminiActive: "Gemini AI Aktif",
     apiKeyRequired: "API Anahtarı Gerekli",
     
     // Anamnesis Solver
@@ -82,7 +82,7 @@ export const translations = {
     tabHistory: "Ergebnisse & Statistik",
     
     // Status
-    geminiActive: "Gemini 3.6 Aktiv",
+    geminiActive: "Gemini AI Aktiv",
     apiKeyRequired: "API-Schlüssel Erforderlich",
     
     // Anamnesis Solver

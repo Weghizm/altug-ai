@@ -228,6 +228,7 @@ Antworte AUSSCHLIESSLICH als reines JSON:
         res = await _call_gemini_json(prompt, api_key=api_key, model_name=model_name, temperature=0.45)
         res["case_id"] = res.get("case_id") or f"oral-{uuid.uuid4().hex[:8]}"
         res["language"] = language
+        res["is_mock"] = False
         return res
     except Exception:
         return _mock_oral_case(focus_kb=focus_kb, language=language)
@@ -396,6 +397,7 @@ Antworte AUSSCHLIESSLICH als reines JSON:
         res["scenario_id"] = res.get("scenario_id") or f"prac-{uuid.uuid4().hex[:8]}"
         res["domain_id"] = domain["id"]
         res["language"] = language
+        res["is_mock"] = False
         return res
     except Exception:
         return _mock_practical_scenario(domain, urgency, language)
@@ -495,6 +497,7 @@ def _mock_oral_case(focus_kb: Optional[str] = None, language: str = "de") -> Dic
     return {
         "case_id": f"oral-mock-{uuid.uuid4().hex[:6]}",
         "language": language,
+        "is_mock": True,
         "title": (
             "Knie-TEP mit RSI, Seiten-Diskrepanz, Teamkonflikt & Hygieneverstoß"
             if is_de
@@ -680,6 +683,7 @@ def _mock_practical_scenario(domain: Dict[str, Any], urgency: str, language: str
         "domain_title": domain["title_de"] if is_de else domain["title_tr"],
         "urgency": urgency,
         "language": language,
+        "is_mock": True,
         "op_title": domain["typical_ops"][0],
         "patient_summary": (
             "Herr K., 58 Jahre, 84 kg, ASA II, keine bekannten Allergien, nüchtern (6h/2h), geplante Allgemeinanästhesie mit ITN."
