@@ -237,12 +237,13 @@ Antworte AUSSCHLIESSLICH als reines JSON:
 async def evaluate_oral_exam(
     case_data: Dict[str, Any],
     user_answers: Dict[str, str],
+    user_summary: str = "",
     language: str = "de",
     api_key: str = "",
     model_name: str = "gemini-2.5-flash",
 ) -> Dict[str, Any]:
     if not api_key or len(api_key.strip()) < 10:
-        return _mock_evaluate_oral(case_data, user_answers, language)
+        return _mock_evaluate_oral(case_data, user_answers, user_summary, language)
 
     questions = case_data.get("questions", [])
     qa_pairs = []
@@ -265,7 +266,13 @@ async def evaluate_oral_exam(
     )
 
     prompt = f"""Du bist Fachprüfer der ATA-Kenntnisprüfung (Regierungspräsidium Stuttgart, § 68 ATA-OTA-APrV).
-Bewerte die Antworten des Prüflings zum mündlichen Fallbeispiel "{case_data.get('title', '')}".
+Bewerte sowohl die einleitende FALLVORSTELLUNG (Fallzusammenfassung zu Prüfungsbeginn) als auch die Antworten auf die Leitfragen zum Fallbeispiel "{case_data.get('title', '')}".
+
+Fallvignette (Referenz):
+{case_data.get('patient_vignette', '')}
+
+Einleitende Fallvorstellung des Prüflings:
+{user_summary.strip() if user_summary and user_summary.strip() else "(Keine Fallvorstellung eingegeben)"}
 
 Notenskala (Deutschland):
 - 1,0 - 1,5: sehr gut
@@ -286,6 +293,11 @@ Antworte AUSSCHLIESSLICH als reines JSON:
   "grade_label": "gut",
   "passed": true,
   "overall_feedback": "Zusammenfassende Kommissions-Rückmeldung",
+  "summary_evaluation": {{
+    "score_percent": 80,
+    "feedback": "Bewertung der einleitenden Fallvorstellung (Vollständigkeit: Patient, Risiken, Sicherheit, Team, Hygiene)",
+    "model_summary": "Kurze, musterhafte Fallvorstellung auf Deutsch/Türkisch als Vorbild"
+  }},
   "kb_evaluations": [
     {{
       "kb_id": "KB1",
@@ -306,7 +318,7 @@ Antworte AUSSCHLIESSLICH als reines JSON:
         res["passed"] = res["overall_grade"] <= 4.0
         return res
     except Exception:
-        return _mock_evaluate_oral(case_data, user_answers, language)
+        return _mock_evaluate_oral(case_data, user_answers, user_summary, language)
 
 
 # ==============================================================================
@@ -629,10 +641,36 @@ def _mock_oral_case(focus_kb: Optional[str] = None, language: str = "de") -> Dic
     }
 
 
-def _mock_evaluate_oral(case_data: Dict[str, Any], user_answers: Dict[str, str], language: str) -> Dict[str, Any]:
+def _mock_evaluate_oral(
+    case_data: Dict[str, Any],
+    user_answers: Dict[str, str],
+    user_summary: str = "",
+    language: str = "de",
+) -> Dict[str, Any]:
     questions = case_data.get("questions", [])
     kb_evals = []
     total_score = 0
+    summary_text = (user_summary or "").strip()
+    summary_pct = min(92, max(40, len(summary_text) // 2 + 42)) if summary_text else 20
+    summary_eval = {
+        "score_percent": summary_pct,
+        "feedback": (
+            "Strukturierte Fallvorstellung vorhanden; achte darauf Patientendaten, Risiken, Sicherheitsvorfall, Teamkonflikt und Hygiene in 4 klaren Sätzen zu nennen."
+            if summary_text
+            else "Keine einleitende Fallvorstellung eingegeben."
+        )
+        if language == "de"
+        else (
+            "Vaka özeti girilmiş; açılışta hasta bilgileri, anestezi riskleri, güvenlik olayı, ekip çatışması ve hijyen ihlalini 4 net başlıkta özetlemeye dikkat edin."
+            if summary_text
+            else "Başlangıç vaka özeti girilmedi."
+        ),
+        "model_summary": (
+            "Es handelt sich um eine 72-jährige Patientin (ASA III) zur elektiven Knie-TEP mit Reflux und morgendlicher Flüssigkeitsaufnahme, weshalb eine RSI direkt im OP-Saal erfolgt. Kritisch sind eine Seiten-Diskrepanz zwischen OP-Plan und Aufklärung (linkes vs. rechtes Knie), ein Personalengpass-Konflikt zwischen ATA und OTA sowie ein beobachteter Händedesinfektionsverstoß."
+            if language == "de"
+            else "72 yaşında, ASA III kadın hasta; reflü ve sabah su alımı nedeniyle Knie-TEP ameliyatı için doğrudan salonda RSI planlanıyor. Kritik noktalar: OP planı ile onam formu arasındaki taraf tutarsızlığı (sol vs. sağ diz), personel eksikliğine bağlı ATA-OTA çatışması ve el hijyeni ihlali."
+        ),
+    }
     for i, q in enumerate(questions):
         qid = q.get("id") or f"q{i+1}"
         kb_id = q.get("kb_id", "")
@@ -669,6 +707,7 @@ def _mock_evaluate_oral(case_data: Dict[str, Any], user_answers: Dict[str, str],
             if language == "de"
             else f"Demo Değerlendirme (API anahtarsız): Ortalama Not {avg_grade}. Gerçek yapay zeka komisyon değerlendirmesi için Ayarlar'dan Gemini API anahtarı girin."
         ),
+        "summary_evaluation": summary_eval,
         "kb_evaluations": kb_evals,
         "strengths": ["Strukturierte Bearbeitung aller 5 Kompetenzbereiche" if language == "de" else "5 yetkinlik alanının tamamına yapılandırılmış yaklaşım"],
         "action_items": ["Musterlösungen mit eigenen Antworten abgleichen" if language == "de" else "Örnek çözümlerle kendi yanıtlarını karşılaştır"],

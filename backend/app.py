@@ -1010,6 +1010,7 @@ class KpOralGenerateRequest(BaseModel):
 class KpOralEvaluateRequest(BaseModel):
     case_data: dict
     user_answers: dict
+    user_summary: Optional[str] = ""
     language: Optional[str] = "de"
 
 class KpPracticalGenerateRequest(BaseModel):
@@ -1057,6 +1058,7 @@ async def evaluate_kp_oral_endpoint(req: KpOralEvaluateRequest):
     evaluation = await evaluate_oral_exam(
         case_data=req.case_data,
         user_answers=req.user_answers,
+        user_summary=req.user_summary or "",
         language=req.language or "de",
         api_key=api_key,
         model_name=model_name,

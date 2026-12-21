@@ -22,6 +22,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
   const [focusKb, setFocusKb] = useState('ALL');
   const [oralCase, setOralCase] = useState(null);
   const [oralStep, setOralStep] = useState('prep'); // 'prep' | 'exam' | 'result'
+  const [oralSummary, setOralSummary] = useState('');
   const [oralAnswers, setOralAnswers] = useState({});
   const [oralResult, setOralResult] = useState(null);
   const [oralLoading, setOralLoading] = useState(false);
@@ -126,6 +127,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
     setOralLoading(true);
     setErrorMsg('');
     setOralResult(null);
+    setOralSummary('');
     setOralAnswers({});
     setShowHints({});
     setPrepSeconds(0);
@@ -164,6 +166,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
         body: JSON.stringify({
           case_data: oralCase,
           user_answers: oralAnswers,
+          user_summary: oralSummary,
           language: examLang,
         }),
       });
@@ -721,13 +724,39 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
                       </li>
                     ))}
                   </ul>
+
+                  {/* SINAV BAŞLANGICI: YAZILI/SÖZLÜ VAKA ÖZETİ (FALLVORSTELLUNG) */}
+                  <div className="pt-2 border-t border-slate-800 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <label className="text-xs font-bold text-teal-300">
+                        {isDe
+                          ? '1. Schritt in der Prüfung: Ihre einleitende Fallvorstellung / Fallzusammenfassung'
+                          : 'Sınavın İlk Adımı: Komisyona Vaka Özeti (Fallvorstellung)'}
+                      </label>
+                      <span className="text-[11px] text-slate-400">
+                        {isDe ? 'Patient • Risiken • Sicherheit • Team • Hygiene' : 'Hasta • Risk • Güvenlik • Ekip • Hijyen'}
+                      </span>
+                    </div>
+                    <textarea
+                      rows={4}
+                      value={oralSummary}
+                      onChange={(e) => setOralSummary(e.target.value)}
+                      placeholder={
+                        isDe
+                          ? 'Fassen Sie den Fall für die Kommission kurz und strukturiert zusammen (Patient & OP, Anästhesie-/Aspirationsrisiko, Sicherheitsvorfall, Teamkonflikt, Hygieneproblem)...'
+                          : 'Vakayı komisyona sunacağınız gibi yapılandırılmış özetleyin (Hasta & OP, anestezi riski, güvenlik olayı, ekip çatışması, hijyen sorunu)...'
+                      }
+                      className="w-full bg-slate-950 border border-slate-700 rounded-xl p-3 text-xs text-slate-100 focus:outline-none focus:border-teal-500"
+                    />
+                  </div>
+
                   <button
                     onClick={() => setOralStep('exam')}
                     className="w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-black"
                   >
                     {isDe
-                      ? 'Fallbesprechung / Prüfungsfragen starten →'
-                      : 'Komisyon Görüşmesine Geç (5 Soruyu Yanıtla) →'}
+                      ? 'Fallvorstellung abschließen & Leitfragen starten →'
+                      : 'Özeti Tamamla ve Komisyon Sorularına Geç →'}
                   </button>
                 </div>
               )}
@@ -827,6 +856,29 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
 
                     <p className="text-xs text-slate-200 mt-3 leading-relaxed">{oralResult.overall_feedback}</p>
                   </div>
+
+                  {/* VAKA ÖZETİ DEĞERLENDİRMESİ */}
+                  {oralResult.summary_evaluation && (
+                    <div className="rounded-2xl bg-slate-900/90 border border-teal-500/30 p-4 space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-bold text-teal-300">
+                          {isDe ? 'Bewertung: Einleitende Fallvorstellung' : 'Değerlendirme: Başlangıç Vaka Özeti (Fallvorstellung)'}
+                        </span>
+                        <span className="px-2 py-0.5 rounded-md bg-teal-500/15 text-teal-300 text-xs font-bold">
+                          %{oralResult.summary_evaluation.score_percent}
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-300">{oralResult.summary_evaluation.feedback}</p>
+                      {oralResult.summary_evaluation.model_summary && (
+                        <div className="rounded-xl bg-slate-950/80 border border-slate-800 p-3 text-xs text-teal-200">
+                          <span className="font-bold text-teal-400">
+                            {isDe ? 'Muster-Fallvorstellung: ' : 'Örnek Vaka Özeti: '}
+                          </span>
+                          {oralResult.summary_evaluation.model_summary}
+                        </div>
+                      )}
+                    </div>
+                  )}
 
                   {/* KB bazlı geri bildirim + model cevaplar */}
                   {(oralCase.questions || []).map((q, idx) => {
