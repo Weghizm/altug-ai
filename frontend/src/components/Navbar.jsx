@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { BookOpen, FileText, Settings, Sparkles, MessageSquare, Stethoscope, Smartphone, Download } from 'lucide-react';
+import { BookOpen, FileText, Settings, Sparkles, MessageSquare, Stethoscope, Smartphone, Award } from 'lucide-react';
 import { translations } from '../i18n';
 
 export default function Navbar({ activeTab, setActiveTab, hasApiKey, onOpenSettings, lang = 'tr', setLang }) {
@@ -33,7 +33,8 @@ export default function Navbar({ activeTab, setActiveTab, hasApiKey, onOpenSetti
   };
 
   const navItems = [
-    { id: 'anamnesis', label: t.tabAnamnesis, icon: Stethoscope, highlight: true },
+    { id: 'kp', label: t.tabKp, icon: Award, highlight: true },
+    { id: 'anamnesis', label: t.tabAnamnesis, icon: Stethoscope },
     { id: 'create', label: t.tabCreate, icon: Sparkles },
     { id: 'chat', label: t.tabChat, icon: MessageSquare },
     { id: 'documents', label: t.tabDocuments, icon: BookOpen },
@@ -47,7 +48,7 @@ export default function Navbar({ activeTab, setActiveTab, hasApiKey, onOpenSetti
         <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between">
           
           {/* Logo */}
-          <div className="flex items-center space-x-2.5 cursor-pointer" onClick={() => setActiveTab('anamnesis')}>
+          <div className="flex items-center space-x-2.5 cursor-pointer" onClick={() => setActiveTab('kp')}>
             <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-tr from-teal-500 via-blue-600 to-indigo-600 flex items-center justify-center shadow-lg shadow-teal-500/20">
               <Stethoscope className="w-5 h-5 text-white" />
             </div>

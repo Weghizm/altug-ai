@@ -102,6 +102,21 @@ def init_db():
         completed_at TEXT NOT NULL
     )
     """)
+
+    # RP Stuttgart ATA Kenntnisprüfung (Sözlü & Pratik) Deneme Geçmişi
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS kp_attempts (
+        id TEXT PRIMARY KEY,
+        mode TEXT NOT NULL,
+        domain_id TEXT,
+        title TEXT NOT NULL,
+        language TEXT NOT NULL,
+        grade REAL NOT NULL,
+        passed INTEGER NOT NULL,
+        details_json TEXT NOT NULL,
+        completed_at TEXT NOT NULL
+    )
+    """)
     
     conn.commit()
     conn.close()
@@ -514,6 +529,123 @@ def clear_case_evaluations_history():
     conn = get_db_connection()
     cursor = conn.cursor()
     cursor.execute("DELETE FROM case_evaluations")
+    conn.commit()
+    conn.close()
+
+# ----------------- ATA KENNTNISPRÜFUNG (RP STUTTGART) -----------------
+
+def save_kp_attempt(
+    mode: str,
+    domain_id: Optional[str],
+    title: str,
+    language: str,
+    grade: float,
+    passed: bool,
+    details: Dict[str, Any],
+) -> Dict[str, Any]:
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    attempt_id = str(uuid.uuid4())
+    now = datetime.now().isoformat()
+    cursor.execute("""
+    INSERT INTO kp_attempts (id, mode, domain_id, title, language, grade, passed, details_json, completed_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    """, (
+        attempt_id,
+        mode,
+        domain_id or "",
+        title,
+        language,
+        float(grade),
+        1 if passed else 0,
+        json.dumps(details, ensure_ascii=False),
+        now,
+    ))
+    conn.commit()
+    conn.close()
+    return {
+        "id": attempt_id,
+        "mode": mode,
+        "domain_id": domain_id or "",
+        "title": title,
+        "language": language,
+        "grade": float(grade),
+        "passed": bool(passed),
+        "details": details,
+        "completed_at": now,
+    }
+
+def get_kp_attempts(limit: int = 30) -> List[Dict[str, Any]]:
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute("""
+    SELECT id, mode, domain_id, title, language, grade, passed, details_json, completed_at
+    FROM kp_attempts
+    ORDER BY completed_at DESC
+    LIMIT ?
+    """, (limit,))
+    rows = cursor.fetchall()
+    conn.close()
+    results = []
+    for r in rows:
+        results.append({
+            "id": r["id"],
+            "mode": r["mode"],
+            "domain_id": r["domain_id"],
+            "title": r["title"],
+            "language": r["language"],
+            "grade": r["grade"],
+            "passed": bool(r["passed"]),
+            "details": json.loads(r["details_json"]),
+            "completed_at": r["completed_at"],
+        })
+    return results
+
+def get_kp_progress() -> Dict[str, Any]:
+    attempts = get_kp_attempts(limit=200)
+    oral_attempts = [a for a in attempts if a["mode"] == "oral"]
+    practical_attempts = [a for a in attempts if a["mode"] == "practical"]
+
+    kb_stats: Dict[str, Dict[str, Any]] = {}
+    for a in oral_attempts:
+        for kb in a.get("details", {}).get("kb_evaluations", []):
+            kb_id = kb.get("kb_id")
+            if not kb_id:
+                continue
+            entry = kb_stats.setdefault(kb_id, {"attempts": 0, "grades": [], "best_grade": None})
+            entry["attempts"] += 1
+            g = float(kb.get("grade", a["grade"]))
+            entry["grades"].append(g)
+            entry["best_grade"] = g if entry["best_grade"] is None else min(entry["best_grade"], g)
+
+    for kb_id, entry in kb_stats.items():
+        entry["avg_grade"] = round(sum(entry["grades"]) / len(entry["grades"]), 1)
+        del entry["grades"]
+
+    practical_stats: Dict[str, Dict[str, Any]] = {}
+    for a in practical_attempts:
+        did = a.get("domain_id") or "other"
+        entry = practical_stats.setdefault(did, {"attempts": 0, "passed_count": 0, "best_grade": None})
+        entry["attempts"] += 1
+        if a["passed"]:
+            entry["passed_count"] += 1
+        g = float(a["grade"])
+        entry["best_grade"] = g if entry["best_grade"] is None else min(entry["best_grade"], g)
+
+    return {
+        "total_attempts": len(attempts),
+        "oral_count": len(oral_attempts),
+        "oral_passed_count": sum(1 for a in oral_attempts if a["passed"]),
+        "practical_count": len(practical_attempts),
+        "practical_passed_count": sum(1 for a in practical_attempts if a["passed"]),
+        "kb_stats": kb_stats,
+        "practical_stats": practical_stats,
+    }
+
+def delete_kp_attempt(attempt_id: str):
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute("DELETE FROM kp_attempts WHERE id = ?", (attempt_id,))
     conn.commit()
     conn.close()
 

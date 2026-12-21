@@ -177,6 +177,21 @@ export default function PdfUploader({ documents, selectedDocId, onSelectDoc, onU
                           <span>•</span>
                           <span className="text-teal-400 font-medium">{topicCount} konu başlığı</span>
                         </div>
+                        {doc.kp_analysis && (
+                          <div className="flex flex-wrap items-center gap-1.5 mt-2">
+                            <span className="px-2 py-0.5 rounded-md bg-teal-500/15 border border-teal-500/30 text-teal-300 text-[10px] font-bold">
+                              RP Uyum: %{doc.kp_analysis.suitability_score}
+                            </span>
+                            {(doc.kp_analysis.covered_kbs || []).map((kb) => (
+                              <span
+                                key={kb}
+                                className="px-1.5 py-0.5 rounded bg-blue-500/15 text-blue-300 text-[10px] font-semibold"
+                              >
+                                {kb}
+                              </span>
+                            ))}
+                          </div>
+                        )}
                       </div>
                     </div>
 

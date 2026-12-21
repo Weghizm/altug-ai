@@ -57,10 +57,13 @@ def extract_pdf_structure(filepath: str) -> Dict[str, Any]:
         topics = create_fallback_page_chunks(doc)
         
     doc.close()
-    
+
+    kp_analysis = analyze_kp_alignment(topics)
+
     return {
         "page_count": page_count,
-        "topics": topics
+        "topics": topics,
+        "kp_analysis": kp_analysis,
     }
 
 def detect_headings_by_text(doc: fitz.Document) -> List[Dict[str, Any]]:
@@ -207,3 +210,134 @@ def get_topic_content(filepath: str, start_page: int, end_page: int, max_chars: 
         content = content[:max_chars] + "\n\n[...Metin devamı sınırlandı...]"
         
     return content
+
+
+KP_TAG_KEYWORDS = {
+    "KB1": [
+        "gerätecheck", "narkosegerät", "arbeitsplatz", "vorbereitung", "einleitung",
+        "ausleitung", "lagerung", "checkliste", "nüchtern", "prämedikation", "asa",
+        "monitoring", "ambulant", "tagesklinik", "aufwachraum", "awr", "verlegung",
+        "cihaz", "hazırlık", "pozisyon", "derlenme"
+    ],
+    "KB2": [
+        "anästhesie", "narkose", "pharmakologie", "medikament", "propofol", "opioid",
+        "sufentanil", "fentanyl", "remifentanil", "relaxanz", "rocuronium", "sugammadex",
+        "intubation", "atemweg", "larynxmaske", "rsi", "mallampati", "regionalanästhesie",
+        "spinal", "peridural", "pda", "plexus", "bga", "säure-basen", "komplikation",
+        "notfall", "maligne hyperthermie", "anaphylaxie", "thromboembolie", "schmerz",
+        "anestezi", "ilaç", "entübasyon", "havayolu", "acil"
+    ],
+    "KB5": [
+        "recht", "gesetz", "btmg", "aufklärung", "einwilligung", "schweigepflicht",
+        "patientenverfügung", "vorsorgevollmacht", "arbeitsrecht", "kündigung", "haftung",
+        "qualität", "cirs", "pdca", "team time-out", "dokumentation", "delegation",
+        "mpbetreibv", "ata-ota", "hukuk", "kalite", "onam"
+    ],
+    "KB6": [
+        "kommunikation", "angst", "schulz von thun", "nonverbal", "empathie", "konflikt",
+        "interdisziplinär", "team", "pädiatrie", "neugeborene", "säugling", "geriatrie",
+        "delir", "ethik", "kulturell", "übergabe", "sbar", "iletişim", "çocuk", "etik"
+    ],
+    "KB8": [
+        "hygiene", "asepsis", "antisepsis", "desinfektion", "händedesinfektion", "who",
+        "sterilisation", "aemp", "zsva", "rki", "krinko", "nosokomial", "mrsa", "mrgn",
+        "nadelstich", "übertragungsweg", "hijyen", "sterilizasyon", "dezenfeksiyon"
+    ],
+    "viszeral_gefaess": [
+        "viszeral", "cholezystektomie", "laparoskop", "ileus", "kolon", "magen-darm",
+        "gefäß", "aorta", "carotis", "bypass", "abdomen", "laparotomie"
+    ],
+    "unfall_ortho": [
+        "unfall", "orthopädie", "fraktur", "tep", "hüfte", "knie", "arthroskopie",
+        "schulter", "polytrauma", "wirbelsäule", "ortopedi", "travma"
+    ],
+    "gyn_uro": [
+        "gynäkologie", "sectio", "schwangerschaft", "vena-cava", "hysterektomie",
+        "urologie", "tur-p", "tur-b", "niere", "prostata", "jinekoloji", "üroloji"
+    ],
+    "ambulant": [
+        "ambulant", "tagesklinik", "praxis", "fast-track", "hernie", "entlassung", "günübirlik"
+    ],
+}
+
+
+def analyze_kp_alignment(topics: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """
+    PDF içindeki konu başlıklarını RP Stuttgart ATA Kenntnisprüfung
+    5 Kompetenzbereich ve 4 Pratik Cerrahi Alan ile eşleştirir.
+    """
+    kb_counts = {"KB1": 0, "KB2": 0, "KB5": 0, "KB6": 0, "KB8": 0}
+    domain_counts = {"viszeral_gefaess": 0, "unfall_ortho": 0, "gyn_uro": 0, "ambulant": 0}
+
+    for topic in topics:
+        haystack = f"{topic.get('title', '')} {topic.get('preview', '')}".lower()
+        tags = []
+        for tag, keywords in KP_TAG_KEYWORDS.items():
+            if any(kw in haystack for kw in keywords):
+                tags.append(tag)
+                if tag in kb_counts:
+                    kb_counts[tag] += 1
+                elif tag in domain_counts:
+                    domain_counts[tag] += 1
+        topic["kp_tags"] = tags
+
+    covered_kbs = [k for k, v in kb_counts.items() if v > 0]
+    covered_domains = [d for d, v in domain_counts.items() if v > 0]
+
+    # Uyumluluk skoru: KB kapsama (%70) + Pratik alan kapsama (%30)
+    kb_score = (len(covered_kbs) / 5.0) * 70.0
+    dom_score = (len(covered_domains) / 4.0) * 30.0
+    suitability = int(round(min(100, kb_score + dom_score)))
+
+    return {
+        "suitability_score": suitability,
+        "covered_kbs": covered_kbs,
+        "covered_domains": covered_domains,
+        "kb_counts": kb_counts,
+        "domain_counts": domain_counts,
+    }
+
+
+def get_relevant_kp_context(
+    filepath: str,
+    topics: List[Dict[str, Any]],
+    target_kb: Optional[str] = None,
+    target_domain: Optional[str] = None,
+    max_chars: int = 7000,
+) -> str:
+    """
+    Yüklü PDF'ten hedef Kompetenzbereich veya Pratik Alana en uygun bölümlerin metnini çeker.
+    """
+    if not filepath or not os.path.exists(filepath) or not topics:
+        return ""
+
+    target_tags = []
+    if target_kb and target_kb != "ALL":
+        target_tags.append(target_kb)
+    if target_domain:
+        target_tags.append(target_domain)
+
+    scored: List[tuple] = []
+    for t in topics:
+        tags = t.get("kp_tags") or []
+        score = sum(2 for tg in target_tags if tg in tags) + len(tags)
+        scored.append((score, t))
+
+    scored.sort(key=lambda x: x[0], reverse=True)
+    chosen = [t for _, t in scored[:3]]
+
+    chunks = []
+    per_chunk = max(1500, max_chars // max(1, len(chosen)))
+    for t in chosen:
+        sp = int(t.get("start_page", 1))
+        ep = int(t.get("end_page", sp))
+        ep = min(ep, sp + 6)
+        try:
+            txt = get_topic_content(filepath, sp, ep, max_chars=per_chunk)
+            if txt:
+                chunks.append(f"[{t.get('title', 'Bölüm')} | S.{sp}-{ep}]\n{txt}")
+        except Exception:
+            continue
+
+    combined = "\n\n".join(chunks)
+    return combined[:max_chars]

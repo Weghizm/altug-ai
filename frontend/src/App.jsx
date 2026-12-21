@@ -10,6 +10,7 @@ import HistoryResults from './components/HistoryResults';
 import SettingsModal from './components/SettingsModal';
 import AiChat from './components/AiChat';
 import AnamnesisSolver from './components/AnamnesisSolver';
+import KenntnispruefungHub from './components/KenntnispruefungHub';
 import { Sparkles, BookOpen, AlertCircle, ArrowRight, ShieldCheck, CheckCircle2 } from 'lucide-react';
 import { translations } from './i18n';
 import { getLocalDocuments, saveLocalDocument, deleteLocalDocument } from './storage';
@@ -18,7 +19,7 @@ export default function App() {
   const [lang, setLang] = useState('tr'); // 'tr' | 'de'
   const t = translations[lang] || translations.tr;
 
-  const [activeTab, setActiveTab] = useState('anamnesis'); // 'anamnesis', 'create', 'chat', 'documents', 'quizzes', 'history', 'player', 'result'
+  const [activeTab, setActiveTab] = useState('kp'); // 'kp', 'anamnesis', 'create', 'chat', 'documents', 'quizzes', 'history', 'player', 'result'
   
   // Data States
   const [documents, setDocuments] = useState([]);
@@ -301,6 +302,15 @@ export default function App() {
             </div>
             <button onClick={() => setErrorMessage('')} className="text-xs text-rose-400 underline">Kapat</button>
           </div>
+        )}
+
+        {/* 0. SEKME: RP STUTTGART ATA KENNTNISPRÜFUNG MERKEZİ */}
+        {activeTab === 'kp' && (
+          <KenntnispruefungHub
+            lang={lang}
+            documents={documents}
+            selectedDocId={selectedDocId}
+          />
         )}
 
         {/* 1. SEKME: ANAMNEZ VE KLASİK VAKA ÇÖZÜCÜ */}

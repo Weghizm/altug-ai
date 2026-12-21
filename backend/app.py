@@ -17,13 +17,19 @@ from db import (
     save_quiz_result, get_quiz_results, get_setting, set_setting,
     save_chat_message, get_chat_history, clear_chat_history,
     save_case_evaluation, get_case_evaluations_history, get_student_learning_analytics,
-    delete_case_evaluation, clear_case_evaluations_history
+    delete_case_evaluation, clear_case_evaluations_history,
+    save_kp_attempt, get_kp_attempts, get_kp_progress, delete_kp_attempt
 )
-from pdf_processor import extract_pdf_structure, get_topic_content
+from pdf_processor import extract_pdf_structure, get_topic_content, analyze_kp_alignment
 from quiz_generator import generate_quiz_prompt, call_gemini_api, generate_mock_quiz
 from chat_assistant import prepare_chat_context, call_gemini_chat, generate_mock_chat_response
 from anamnesis_solver import solve_anamnesis_case, generate_mock_anamnesis_solution, translate_anamnesis_analysis
 from case_simulator import generate_12_question_case, evaluate_user_case_answers, generate_mock_12_case, translate_case_exam
+from kp_curriculum import get_curriculum_payload
+from kp_simulator import (
+    generate_oral_case, evaluate_oral_exam,
+    generate_practical_scenario, evaluate_practical_exam
+)
 
 app = FastAPI(title="Altuğ AI - PDF Test & Chat & Anamnesis API", version="1.0.0")
 
@@ -168,6 +174,7 @@ async def upload_pdf(file: UploadFile = File(...)):
             page_count=page_count,
             topics=topics
         )
+        saved_doc["kp_analysis"] = structure.get("kp_analysis")
         
         return {
             "success": True,
@@ -183,7 +190,10 @@ async def upload_pdf(file: UploadFile = File(...)):
 
 @app.get("/api/documents")
 def list_documents():
-    return {"documents": get_documents()}
+    docs = get_documents()
+    for d in docs:
+        d["kp_analysis"] = analyze_kp_alignment(d.get("topics") or [])
+    return {"documents": docs}
 
 @app.get("/api/documents/{doc_id}")
 def get_document(doc_id: str):
@@ -987,6 +997,115 @@ async def export_case_pdf_endpoint(req: dict = Body(...)):
         )
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"PDF oluşturma hatası: {str(e)}")
+
+# ----------------- RP STUTTGART ATA KENNTNISPRÜFUNG ENDPOINTLERİ -----------------
+
+class KpOralGenerateRequest(BaseModel):
+    focus_kb: Optional[str] = "ALL"
+    doc_id: Optional[str] = None
+    language: Optional[str] = "de"
+
+class KpOralEvaluateRequest(BaseModel):
+    case_data: dict
+    user_answers: dict
+    language: Optional[str] = "de"
+
+class KpPracticalGenerateRequest(BaseModel):
+    domain_id: str = "viszeral_gefaess"
+    urgency: Optional[str] = "elective"
+    doc_id: Optional[str] = None
+    language: Optional[str] = "de"
+
+class KpPracticalEvaluateRequest(BaseModel):
+    scenario_data: dict
+    user_actions: dict
+    language: Optional[str] = "de"
+
+@app.get("/api/kp/curriculum")
+def get_kp_curriculum_endpoint():
+    """RP Stuttgart Defizitbescheid müfredatı, sınav tarihleri ve ilerleme durumunu döner."""
+    return {
+        "success": True,
+        "curriculum": get_curriculum_payload(),
+        "progress": get_kp_progress(),
+        "attempts": get_kp_attempts(limit=25),
+    }
+
+@app.post("/api/kp/oral/generate")
+async def generate_kp_oral_endpoint(req: KpOralGenerateRequest):
+    api_key = get_effective_api_key()
+    model_name = get_setting("model_name", "gemini-2.5-flash")
+    case_data = await generate_oral_case(
+        focus_kb=req.focus_kb,
+        doc_id=req.doc_id,
+        language=req.language or "de",
+        api_key=api_key,
+        model_name=model_name,
+    )
+    return {"success": True, "case": case_data}
+
+@app.post("/api/kp/oral/evaluate")
+async def evaluate_kp_oral_endpoint(req: KpOralEvaluateRequest):
+    api_key = get_effective_api_key()
+    model_name = get_setting("model_name", "gemini-2.5-flash")
+    evaluation = await evaluate_oral_exam(
+        case_data=req.case_data,
+        user_answers=req.user_answers,
+        language=req.language or "de",
+        api_key=api_key,
+        model_name=model_name,
+    )
+    saved = save_kp_attempt(
+        mode="oral",
+        domain_id="ALL",
+        title=req.case_data.get("title", "Mündliches Fallbeispiel"),
+        language=req.language or "de",
+        grade=evaluation.get("overall_grade", 4.0),
+        passed=evaluation.get("passed", False),
+        details=evaluation,
+    )
+    return {"success": True, "evaluation": evaluation, "attempt": saved}
+
+@app.post("/api/kp/practical/generate")
+async def generate_kp_practical_endpoint(req: KpPracticalGenerateRequest):
+    api_key = get_effective_api_key()
+    model_name = get_setting("model_name", "gemini-2.5-flash")
+    scenario = await generate_practical_scenario(
+        domain_id=req.domain_id,
+        urgency=req.urgency or "elective",
+        doc_id=req.doc_id,
+        language=req.language or "de",
+        api_key=api_key,
+        model_name=model_name,
+    )
+    return {"success": True, "scenario": scenario}
+
+@app.post("/api/kp/practical/evaluate")
+async def evaluate_kp_practical_endpoint(req: KpPracticalEvaluateRequest):
+    api_key = get_effective_api_key()
+    model_name = get_setting("model_name", "gemini-2.5-flash")
+    evaluation = await evaluate_practical_exam(
+        scenario_data=req.scenario_data,
+        user_actions=req.user_actions,
+        language=req.language or "de",
+        api_key=api_key,
+        model_name=model_name,
+    )
+    saved = save_kp_attempt(
+        mode="practical",
+        domain_id=req.scenario_data.get("domain_id", ""),
+        title=req.scenario_data.get("op_title", "Praktische Situation"),
+        language=req.language or "de",
+        grade=evaluation.get("overall_grade", 4.0),
+        passed=evaluation.get("passed", False),
+        details=evaluation,
+    )
+    return {"success": True, "evaluation": evaluation, "attempt": saved}
+
+@app.delete("/api/kp/attempts/{attempt_id}")
+def delete_kp_attempt_endpoint(attempt_id: str):
+    delete_kp_attempt(attempt_id)
+    return {"success": True}
 
 FRONTEND_DIST = Path(__file__).resolve().parent.parent / "frontend" / "dist"
 if FRONTEND_DIST.exists():

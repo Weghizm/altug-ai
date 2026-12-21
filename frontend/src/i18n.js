@@ -6,7 +6,8 @@ export const translations = {
     multimodalBadge: "Multimodal",
     
     // Tabs
-    tabAnamnesis: "Anamnez & Klasik Çözücü",
+    tabKp: "Kenntnisprüfung (RP)",
+    tabAnamnesis: "Anamnez & Vaka",
     tabCreate: "Soru Hazırla",
     tabChat: "AI Sohbet & Özet",
     tabDocuments: "PDF Kütüphanesi",
@@ -72,6 +73,7 @@ export const translations = {
     multimodalBadge: "Multimodal",
     
     // Tabs
+    tabKp: "Kenntnisprüfung (RP)",
     tabAnamnesis: "Anamnese & Fallanalyse",
     tabCreate: "Fragen Erstellen",
     tabChat: "AI Chat & Zusammenfassung",
