@@ -27,8 +27,8 @@ from anamnesis_solver import solve_anamnesis_case, generate_mock_anamnesis_solut
 from case_simulator import generate_12_question_case, evaluate_user_case_answers, generate_mock_12_case, translate_case_exam
 from kp_curriculum import get_curriculum_payload
 from kp_simulator import (
-    generate_oral_case, evaluate_oral_exam,
-    generate_practical_scenario, evaluate_practical_exam
+    generate_oral_case, evaluate_oral_exam, translate_oral_case,
+    generate_practical_scenario, evaluate_practical_exam, translate_practical_scenario
 )
 
 app = FastAPI(title="Altuğ AI - PDF Test & Chat & Anamnesis API", version="1.0.0")
@@ -1021,6 +1021,10 @@ class KpPracticalEvaluateRequest(BaseModel):
     user_actions: dict
     language: Optional[str] = "de"
 
+class KpTranslateRequest(BaseModel):
+    data: dict
+    target_language: str = "tr"
+
 @app.get("/api/kp/curriculum")
 def get_kp_curriculum_endpoint():
     """RP Stuttgart Defizitbescheid müfredatı, sınav tarihleri ve ilerleme durumunu döner."""
@@ -1101,6 +1105,30 @@ async def evaluate_kp_practical_endpoint(req: KpPracticalEvaluateRequest):
         details=evaluation,
     )
     return {"success": True, "evaluation": evaluation, "attempt": saved}
+
+@app.post("/api/kp/oral/translate")
+async def translate_kp_oral_endpoint(req: KpTranslateRequest):
+    api_key = get_effective_api_key()
+    model_name = get_setting("model_name", "gemini-2.5-flash")
+    translated = await translate_oral_case(
+        case_data=req.data,
+        target_language=req.target_language,
+        api_key=api_key,
+        model_name=model_name,
+    )
+    return {"success": True, "case": translated}
+
+@app.post("/api/kp/practical/translate")
+async def translate_kp_practical_endpoint(req: KpTranslateRequest):
+    api_key = get_effective_api_key()
+    model_name = get_setting("model_name", "gemini-2.5-flash")
+    translated = await translate_practical_scenario(
+        scenario_data=req.data,
+        target_language=req.target_language,
+        api_key=api_key,
+        model_name=model_name,
+    )
+    return {"success": True, "scenario": translated}
 
 @app.delete("/api/kp/attempts/{attempt_id}")
 def delete_kp_attempt_endpoint(attempt_id: str):

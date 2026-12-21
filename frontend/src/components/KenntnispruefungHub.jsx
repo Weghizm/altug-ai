@@ -37,11 +37,46 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
   const [pracResult, setPracResult] = useState(null);
   const [pracLoading, setPracLoading] = useState(false);
   const [showModelInResult, setShowModelInResult] = useState(true);
+  const [translating, setTranslating] = useState(false);
 
   const [errorMsg, setErrorMsg] = useState('');
 
+  const handleExamLangChange = async (newLang) => {
+    setExamLang(newLang);
+    if (!oralCase && !pracScenario) return;
+
+    setTranslating(true);
+    setErrorMsg('');
+    try {
+      if (oralCase && oralCase.language !== newLang) {
+        const res = await fetch('/api/kp/oral/translate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ data: oralCase, target_language: newLang }),
+        });
+        const d = await res.json();
+        if (d.success && d.case) setOralCase(d.case);
+      }
+      if (pracScenario && pracScenario.language !== newLang) {
+        const res = await fetch('/api/kp/practical/translate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ data: pracScenario, target_language: newLang }),
+        });
+        const d = await res.json();
+        if (d.success && d.scenario) setPracScenario(d.scenario);
+      }
+    } catch (err) {
+      setErrorMsg('Çeviri hatası: ' + err.message);
+    } finally {
+      setTranslating(false);
+    }
+  };
+
   useEffect(() => {
-    setExamLang(lang);
+    if (lang && lang !== examLang) {
+      handleExamLangChange(lang);
+    }
   }, [lang]);
 
   useEffect(() => {
@@ -326,12 +361,18 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
             )}
             <select
               value={examLang}
-              onChange={(e) => setExamLang(e.target.value)}
-              className="bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-1.5 text-xs text-slate-200 font-semibold"
+              disabled={translating}
+              onChange={(e) => handleExamLangChange(e.target.value)}
+              className="bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-1.5 text-xs text-slate-200 font-semibold disabled:opacity-50"
             >
               <option value="de">🇩🇪 Deutsch</option>
               <option value="tr">🇹🇷 Türkçe</option>
             </select>
+            {translating && (
+              <span className="text-[11px] font-bold text-teal-300 animate-pulse">
+                {examLang === 'de' ? 'Wird übersetzt...' : 'Çevriliyor...'}
+              </span>
+            )}
           </div>
         </div>
       </div>

@@ -738,3 +738,97 @@ def _mock_evaluate_practical(scenario_data: Dict[str, Any], user_actions: Dict[s
         "strengths": ["Chronologisches Vorgehen" if language == "de" else "Kronolojik klinik yaklaşım"],
         "action_items": ["Checkpoints mit Musterlösung abgleichen" if language == "de" else "Kritik kontrol noktalarını örnek çözümle karşılaştır"],
     }
+
+
+# ==============================================================================
+# 3. ANLIK ÇEVİRİ (TR <-> DE)
+# ==============================================================================
+
+async def translate_oral_case(
+    case_data: Dict[str, Any],
+    target_language: str = "tr",
+    api_key: str = "",
+    model_name: str = "gemini-2.5-flash",
+) -> Dict[str, Any]:
+    if not case_data:
+        return case_data
+    if not api_key or len(api_key.strip()) < 10:
+        # API key yoksa mock vaka ise hedef dilde mock dön, değilse mevcut veriyi koru
+        if str(case_data.get("case_id", "")).startswith("oral-mock-"):
+            mock = _mock_oral_case(language=target_language)
+            mock["case_id"] = case_data.get("case_id")
+            return mock
+        res = dict(case_data)
+        res["language"] = target_language
+        return res
+
+    target_desc = (
+        "ins professionelle medizinische Deutsch (DGAI/RKI/ATA-OTA-APrV-Standard)"
+        if target_language == "de"
+        else "akıcı ve doğru Tıp Türkçesine (önemli Almanca sınav terimleri parantez içinde korunabilir)"
+    )
+
+    prompt = f"""Übersetze das folgende ATA-Kenntnisprüfung-Fallbeispiel vollständig {target_desc}.
+WICHTIG:
+- Behalte die exakte JSON-Struktur und ALLE technischen IDs ("case_id", "questions[].id", "questions[].kb_id") unverändert bei!
+- Übersetze "title", "setting", "patient_vignette", "vitals_and_labs", "prep_checklist", sowie bei jeder Frage "kb_label", "question", "hints" und "model_answer".
+- Setze "language" auf "{target_language}".
+
+Eingabe-JSON:
+{json.dumps(case_data, ensure_ascii=False)}
+
+Antworte AUSSCHLIESSLICH mit dem übersetzten reinen JSON-Objekt."""
+
+    try:
+        translated = await _call_gemini_json(prompt, api_key=api_key, model_name=model_name, temperature=0.2)
+        translated["case_id"] = case_data.get("case_id", translated.get("case_id"))
+        translated["language"] = target_language
+        return translated
+    except Exception:
+        return case_data
+
+
+async def translate_practical_scenario(
+    scenario_data: Dict[str, Any],
+    target_language: str = "tr",
+    api_key: str = "",
+    model_name: str = "gemini-2.5-flash",
+) -> Dict[str, Any]:
+    if not scenario_data:
+        return scenario_data
+    if not api_key or len(api_key.strip()) < 10:
+        if str(scenario_data.get("scenario_id", "")).startswith("prac-mock-"):
+            domain = next((d for d in PRACTICAL_DOMAINS if d["id"] == scenario_data.get("domain_id")), PRACTICAL_DOMAINS[0])
+            mock = _mock_practical_scenario(domain, scenario_data.get("urgency", "elective"), target_language)
+            mock["scenario_id"] = scenario_data.get("scenario_id")
+            return mock
+        res = dict(scenario_data)
+        res["language"] = target_language
+        return res
+
+    target_desc = (
+        "ins professionelle medizinische Deutsch (DGAI/RKI/ATA-OTA-APrV-Standard)"
+        if target_language == "de"
+        else "akıcı ve doğru Tıp Türkçesine (önemli Almanca terimler parantez içinde korunabilir)"
+    )
+
+    prompt = f"""Übersetze das folgende praktische ATA-Prüfungsszenario vollständig {target_desc}.
+WICHTIG:
+- Behalte die exakte JSON-Struktur und ALLE technischen IDs ("scenario_id", "domain_id", "urgency", "phases[].phase_id") unverändert bei!
+- Übersetze "domain_title", "op_title", "patient_summary", "vitals_baseline" sowie bei jeder Phase "title", "situation_prompt", "critical_checkpoints" und "model_action".
+- Setze "language" auf "{target_language}".
+
+Eingabe-JSON:
+{json.dumps(scenario_data, ensure_ascii=False)}
+
+Antworte AUSSCHLIESSLICH mit dem übersetzten reinen JSON-Objekt."""
+
+    try:
+        translated = await _call_gemini_json(prompt, api_key=api_key, model_name=model_name, temperature=0.2)
+        translated["scenario_id"] = scenario_data.get("scenario_id", translated.get("scenario_id"))
+        translated["domain_id"] = scenario_data.get("domain_id", translated.get("domain_id"))
+        translated["urgency"] = scenario_data.get("urgency", translated.get("urgency"))
+        translated["language"] = target_language
+        return translated
+    except Exception:
+        return scenario_data
