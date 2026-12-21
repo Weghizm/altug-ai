@@ -242,8 +242,8 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
             </h1>
             <p className="text-xs text-slate-400">
               {isDe
-                ? 'Staatliche Anerkennungsprüfung (Baden-Württemberg) • Bestehensgrenze: Note ≤ 4,0 (ausreichend) in beiden Teilen'
-                : 'Baden-Württemberg Denklik Sınavı Yönetmeliği • Geçme Barajı: Sözlü ve Pratik bölümlerde en az 4,0 (ausreichend)'}
+                ? 'Staatliche Anerkennungsprüfung • Bestehensgrenze: Note ≤ 4,0 (ausreichend) in beiden Teilen'
+                : 'Denklik Sınavı Yönetmeliği • Geçme Barajı: Sözlü ve Pratik bölümlerde en az 4,0 (ausreichend)'}
             </p>
           </div>
 
@@ -641,7 +641,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
                   )}
                 </div>
 
-                <p className="text-xs sm:text-sm text-slate-200 leading-relaxed bg-slate-950/70 border border-slate-800 rounded-xl p-3.5">
+                <p className="text-xs sm:text-sm text-slate-200 leading-relaxed bg-slate-950/70 border border-slate-800 rounded-xl p-3.5 whitespace-pre-line">
                   {oralCase.patient_vignette}
                 </p>
 
@@ -683,24 +683,26 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
               {/* AŞAMA 2: 5 KOMİSYON SORUSU */}
               {oralStep === 'exam' && (
                 <div className="space-y-4">
-                  {(oralCase.questions || []).map((q, idx) => (
-                    <div key={q.kb_id} className="rounded-2xl bg-slate-900/90 border border-slate-800 p-4 space-y-3">
+                  {(oralCase.questions || []).map((q, idx) => {
+                    const qKey = q.id || `${q.kb_id}_${idx}`;
+                    return (
+                    <div key={qKey} className="rounded-2xl bg-slate-900/90 border border-slate-800 p-4 space-y-3">
                       <div className="flex items-center justify-between gap-2">
                         <span className="px-2.5 py-1 rounded-lg bg-blue-500/15 text-blue-300 text-[11px] font-bold">
                           {idx + 1}. {q.kb_label}
                         </span>
                         <button
-                          onClick={() => setShowHints((p) => ({ ...p, [q.kb_id]: !p[q.kb_id] }))}
+                          onClick={() => setShowHints((p) => ({ ...p, [qKey]: !p[qKey] }))}
                           className="text-[11px] text-slate-400 hover:text-amber-300 flex items-center space-x-1"
                         >
-                          {showHints[q.kb_id] ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                          {showHints[qKey] ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                           <span>{isDe ? 'Stichworte' : 'İpuçları'}</span>
                         </button>
                       </div>
 
                       <div className="text-sm font-semibold text-slate-100">{q.question}</div>
 
-                      {showHints[q.kb_id] && q.hints && (
+                      {showHints[qKey] && q.hints && (
                         <div className="text-[11px] text-amber-300 bg-amber-950/30 border border-amber-500/20 rounded-lg px-3 py-1.5">
                           💡 {q.hints.join(' • ')}
                         </div>
@@ -708,8 +710,8 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
 
                       <textarea
                         rows={4}
-                        value={oralAnswers[q.kb_id] || ''}
-                        onChange={(e) => setOralAnswers((p) => ({ ...p, [q.kb_id]: e.target.value }))}
+                        value={oralAnswers[qKey] || ''}
+                        onChange={(e) => setOralAnswers((p) => ({ ...p, [qKey]: e.target.value }))}
                         placeholder={
                           isDe
                             ? 'Ihre Antwort für die Prüfungskommission...'
@@ -718,7 +720,8 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
                         className="w-full bg-slate-950 border border-slate-700 rounded-xl p-3 text-xs text-slate-100 focus:outline-none focus:border-blue-500"
                       />
                     </div>
-                  ))}
+                    );
+                  })}
 
                   <button
                     onClick={handleEvaluateOral}
@@ -774,10 +777,10 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
                   </div>
 
                   {/* KB bazlı geri bildirim + model cevaplar */}
-                  {(oralCase.questions || []).map((q) => {
+                  {(oralCase.questions || []).map((q, idx) => {
                     const ev = (oralResult.kb_evaluations || []).find((x) => x.kb_id === q.kb_id);
                     return (
-                      <div key={q.kb_id} className="rounded-2xl bg-slate-900/90 border border-slate-800 p-4 space-y-2.5">
+                      <div key={q.id || `${q.kb_id}_${idx}`} className="rounded-2xl bg-slate-900/90 border border-slate-800 p-4 space-y-2.5">
                         <div className="flex items-center justify-between">
                           <span className="text-xs font-bold text-blue-300">{q.kb_label}</span>
                           {ev && (

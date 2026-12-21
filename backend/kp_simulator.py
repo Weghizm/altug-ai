@@ -130,13 +130,18 @@ async def generate_oral_case(
 
     prompt = f"""Du bist Vorsitzender der staatlichen Prüfungskommission für die ATA-Kenntnisprüfung (Regierungspräsidium Stuttgart, § 66 Nr. 1 / §§ 68-69 ATA-OTA-APrV).
 
-Erstelle ein authentisches FALLBEISPIEL für den MÜNDLICHEN TEIL (45-60 Minuten: zuerst Vorbereitungszeit auf das Fallbeispiel, dann strukturiertes Fachgespräch mit Leitfragen).
-Orientiere dich am typischen Prüfungsaufbau: eine realitätsnahe OP-/Anästhesie-Situationsbeschreibung mit klinischen Details (z.B. Atemweg/RSI/BGA/SBH/Lagerung), einem Sicherheits- oder Rechtsaspekt (z.B. Seitenverwechslung-Prävention, Team Time-Out, Einwilligungsarten, Schweigepflicht, CIRS/PDCA oder Arbeitsrecht), einem interdisziplinären Kommunikations- oder Konfliktpunkt (ATA/OTA, Schulz von Thun, Angstabbau) und einem konkreten Hygiene-Aspekt (5 Momente der Händehygiene, Übertragungswege, AEMP/ZSVA, Nadelstichverletzung).
+Erstelle ein authentisches, AUSFÜHRLICHES FALLBEISPIEL für den MÜNDLICHEN TEIL (45-60 Minuten: zuerst Vorbereitungszeit auf das Fallbeispiel, dann strukturiertes Fachgespräch mit Leitfragen/Impulsfragen).
 
-Die Prüfung umfasst exakt diese 5 Kompetenzbereiche aus dem Defizitbescheid:
-{kb_list_text}
+WICHTIG ZUM STIL UND UMFANG DER SITUATIONSBESCHREIBUNG ("patient_vignette"):
+Schreibe KEINE kurze Zusammenfassung, sondern eine ausführliche, realitätsnahe, mehrteilige Situationsbeschreibung (mindestens 4-5 detaillierte Absätze, ca. 220-320 Wörter) im Stil staatlicher ATA-Prüfungsfälle:
+- Absatz 1 (Patient & Indikation): Alter, geplante/akute OP, Vorerkrankungen, Nüchternheit/Reflux/Medikamente, psychischer Zustand (z.B. Nervosität/Angst) und Begründung des Narkoseverfahrens (z.B. RSI vs. elektive ITN/LMA/Regional).
+- Absatz 2 (Räumliche & organisatorische Situation): Konkrete Abläufe vor Ort (z.B. Einleitungsraum belegt, Einleitung direkt im OP-Saal, Vorbereitung von Intubations-/Monitoring-Materialien durch die ATA).
+- Absatz 3 (Sicherheits- oder Rechtsvorfall): Ein konkretes kritisches Ereignis in der Vorbereitung (z.B. Diskrepanz OP-Plan vs. Aufklärungsbogen bei der OP-Seite, fehlende Einwilligung oder BtM-Unstimmigkeit), das die ATA bemerkt.
+- Absatz 4 (Interdisziplinärer Teamkonflikt): Eine realistische Stress- und Konfliktsituation zwischen ATA und OTA (z.B. Personalmangel, konkurrierende Erwartungen beim sterilen Tisch vs. Narkoseeinleitung).
+- Absatz 5 (Hygiene- & Arbeitsrechtsvorfall): Eine konkrete Beobachtung im OP (z.B. fehlende Händedesinfektion vor Materialkontakt, unsteriles Arbeiten oder Nadelstichverletzung) inklusive arbeitsrechtlichem Kontext (z.B. wiederholte Verstöße, Abmahnung, ordentliche/außerordentliche Kündigung).
 
-{focus_note}
+Erstelle dazu 8 bis 10 konkrete LEITFRAGEN / IMPULSFRAGEN über die 5 Kompetenzbereiche (KB1, KB2, KB5, KB6, KB8 — mehrere Fragen pro KB sind ausdrücklich erwünscht, jede Frage mit eigener eindeutiger "id" wie "q1", "q2", ...).
+
 {lang_instruction}
 
 {f"Zusätzlicher Lehrbuch-Kontext:{chr(10)}{pdf_ctx}" if pdf_ctx else ""}
@@ -145,47 +150,76 @@ Antworte AUSSCHLIESSLICH als reines JSON:
 {{
   "case_id": "oral-...",
   "title": "Kurzer prägnanter Falltitel",
-  "setting": "z.B. Zentral-OP / Viszeralchirurgie oder Ambulantes OP-Zentrum",
-  "patient_vignette": "Ausführliche Fallbeschreibung (Alter, Geschlecht, geplante/akute OP, Vorerkrankungen, Dauermedikation, Allergien, Nüchternheitsstatus, psychosozialer/kultureller Kontext für KB6, Hygiene/MRSA-Hinweis für KB8).",
-  "vitals_and_labs": "RR, HF, SpO2, Temp, ASA-Klasse, Mallampati, relevante Laborwerte (Hb, K+, Kreatinin, Gerinnung).",
+  "setting": "z.B. Zentral-OP / Orthopädie oder Viszeralchirurgie",
+  "patient_vignette": "Ausführliche 4-5-absätzige Situationsbeschreibung (220-320 Wörter)...",
+  "vitals_and_labs": "RR, HF, SpO2, Temp, ASA-Klasse, Mallampati, relevante Laborwerte.",
   "prep_checklist": [
-    "3-4 strukturierte Stichpunkte, was der Prüfling in der Vorbereitungszeit anhand des Fallbeispiels gedanklich vorbereiten soll"
+    "4 strukturierte Stichpunkte für die Vorbereitungszeit"
   ],
   "questions": [
     {{
+      "id": "q1",
       "kb_id": "KB1",
       "kb_label": "KB 1 – Strukturieren, Planen & Ausführen (200 Std.)",
-      "question": "Prüfungsfrage zu Ablaufplanung, Gerätecheck, Lagerung oder ambulanter/stationärer Organisation",
+      "question": "Konkrete Leitfrage 1 (z.B. benötigte Materialien ohne Medikamente & deren Aufgabe)",
       "hints": ["Stichwort 1", "Stichwort 2"],
-      "model_answer": "Musterlösung auf Niveau Note 1-2"
+      "model_answer": "Detaillierte Musterlösung"
     }},
     {{
+      "id": "q2",
+      "kb_id": "KB1",
+      "kb_label": "KB 1 – Patientensicherheit & Ablauf",
+      "question": "Konkrete Leitfrage 2 (z.B. Maßnahmen gegen Seitenverwechslung / WHO Team Time-Out)",
+      "hints": ["Stichwort 1", "Stichwort 2"],
+      "model_answer": "Detaillierte Musterlösung"
+    }},
+    {{
+      "id": "q3",
       "kb_id": "KB2",
       "kb_label": "KB 2 – Diagnostik, Therapie & Pharmakologie (100 Std.)",
-      "question": "Prüfungsfrage zu Narkoseverfahren, Medikamentendosierung, Atemweg oder Komplikation",
+      "question": "Konkrete Leitfrage 3 (z.B. Narkoseverfahren, Intubationshilfen bei schwierigem Atemweg, Medikamente)",
       "hints": ["Stichwort 1", "Stichwort 2"],
-      "model_answer": "Musterlösung"
+      "model_answer": "Detaillierte Musterlösung"
     }},
     {{
+      "id": "q4",
+      "kb_id": "KB2",
+      "kb_label": "KB 2 – Komplikations- & Atemwegsmanagement",
+      "question": "Konkrete Leitfrage 4 (z.B. RSI-Ablauf oder BGA/Kreislaufreaktion)",
+      "hints": ["Stichwort 1", "Stichwort 2"],
+      "model_answer": "Detaillierte Musterlösung"
+    }},
+    {{
+      "id": "q5",
       "kb_id": "KB5",
-      "kb_label": "KB 5 – Rechtliche Vorgaben & Qualität (50 Std.)",
-      "question": "Prüfungsfrage zu Aufklärung/Einwilligung, BtMG, Delegation/Remonstration, Team Time-Out oder Schweigepflicht",
+      "kb_label": "KB 5 – Rechtliche Vorgaben & Arbeitsrecht (50 Std.)",
+      "question": "Konkrete Leitfrage 5 (z.B. Pflichten Arbeitgeber/Arbeitnehmer, ordentliche vs. außerordentliche Kündigung oder Einwilligungsarten/BtMG)",
       "hints": ["Stichwort 1", "Stichwort 2"],
-      "model_answer": "Musterlösung"
+      "model_answer": "Detaillierte Musterlösung"
     }},
     {{
+      "id": "q6",
       "kb_id": "KB6",
-      "kb_label": "KB 6 – Patientenkommunikation & Ethik (50 Std.)",
-      "question": "Prüfungsfrage zu Angstabbau, Altersbesonderheit, kultureller/sprachlicher Barriere oder SBAR-Übergabe",
+      "kb_label": "KB 6 – Kommunikation & Teamkonflikt (50 Std.)",
+      "question": "Konkrete Leitfrage 6 (z.B. Aufgaben/Erwartungen ATA vs. OTA, Konfliktursachen im OP, Angstabbau beim Patienten)",
       "hints": ["Stichwort 1", "Stichwort 2"],
-      "model_answer": "Musterlösung"
+      "model_answer": "Detaillierte Musterlösung"
     }},
     {{
+      "id": "q7",
       "kb_id": "KB8",
-      "kb_label": "KB 8 – Hygiene & AEMP/ZSVA (50 Std.)",
-      "question": "Prüfungsfrage zu RKI-Asepsis, Gefäßzugang/Regionalanästhesie, Händehygiene oder Medizinprodukte-Aufbereitung",
+      "kb_label": "KB 8 – Hygiene & Infektionsschutz (50 Std.)",
+      "question": "Konkrete Leitfrage 7 (z.B. Bedeutung der Hygiene, Übertragungswege von Keimen)",
       "hints": ["Stichwort 1", "Stichwort 2"],
-      "model_answer": "Musterlösung"
+      "model_answer": "Detaillierte Musterlösung"
+    }},
+    {{
+      "id": "q8",
+      "kb_id": "KB8",
+      "kb_label": "KB 8 – Händehygiene & AEMP/ZSVA (50 Std.)",
+      "question": "Konkrete Leitfrage 8 (z.B. 5 Momente der hygienischen Händedesinfektion nach WHO & Geräteaufbereitung)",
+      "hints": ["Stichwort 1", "Stichwort 2"],
+      "model_answer": "Detaillierte Musterlösung"
     }}
   ]
 }}"""
@@ -211,13 +245,16 @@ async def evaluate_oral_exam(
 
     questions = case_data.get("questions", [])
     qa_pairs = []
-    for q in questions:
+    for i, q in enumerate(questions):
+        qid = q.get("id") or f"q{i+1}"
         kb_id = q.get("kb_id", "")
+        ans = (user_answers or {}).get(qid) or (user_answers or {}).get(kb_id) or ""
         qa_pairs.append({
+            "id": qid,
             "kb_id": kb_id,
             "question": q.get("question", ""),
             "model_answer": q.get("model_answer", ""),
-            "candidate_answer": (user_answers or {}).get(kb_id, "").strip(),
+            "candidate_answer": ans.strip(),
         })
 
     lang_instruction = (
