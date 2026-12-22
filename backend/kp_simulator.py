@@ -109,7 +109,7 @@ async def _call_gemini_json(
             prompt, api_key, "https://integrate.api.nvidia.com/v1/chat/completions", models, temperature
         )
     if active_provider == "groq":
-        models = [m for m in [clean_model, "llama-3.3-70b-versatile", "qwen-qwq-32b"] if m]
+        models = [m for m in [clean_model, "llama-3.3-70b-versatile", "llama-3.1-8b-instant", "qwen-qwq-32b"] if m]
         return await _call_openai_compat_json(
             prompt, api_key, "https://api.groq.com/openai/v1/chat/completions", models, temperature
         )

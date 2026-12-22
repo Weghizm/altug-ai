@@ -57,7 +57,8 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
       { id: 'gemini-3.8-flash-lite', label: 'Gemini 3.8 Flash Lite' },
     ],
     groq: [
-      { id: 'llama-3.3-70b-versatile', label: 'Llama 3.3 70B Versatile (Hızlı)' },
+      { id: 'llama-3.3-70b-versatile', label: 'Llama 3.3 70B Versatile (Önerilen)' },
+      { id: 'llama-3.1-8b-instant', label: 'Llama 3.1 8B Instant (Ultra Hızlı)' },
       { id: 'qwen-qwq-32b', label: 'Qwen QwQ 32B' },
     ],
     openrouter: [
@@ -70,8 +71,8 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
     ],
   };
 
-  const [v2Provider, setV2Provider] = useState(() => localStorage.getItem('altug_v2_provider') || 'nvidia');
-  const [v2Model, setV2Model] = useState(() => localStorage.getItem('altug_v2_model') || 'meta/llama-3.3-70b-instruct');
+  const [v2Provider, setV2Provider] = useState(() => localStorage.getItem('altug_v2_provider') || 'groq');
+  const [v2Model, setV2Model] = useState(() => localStorage.getItem('altug_v2_model') || 'llama-3.3-70b-versatile');
   const [v2ApiKey, setV2ApiKey] = useState(() => localStorage.getItem('altug_v2_api_key') || '');
   const [showAiPanel, setShowAiPanel] = useState(false);
 
