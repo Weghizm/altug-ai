@@ -104,7 +104,7 @@ async def _call_gemini_json(
     clean_model = (model_name or "").replace("models/", "").strip()
 
     if active_provider == "nvidia":
-        models = [m for m in [clean_model, "meta/llama-3.3-70b-instruct", "nvidia/llama-3.1-nemotron-70b-instruct", "qwen/qwen2.5-72b-instruct"] if m]
+        models = [m for m in [clean_model, "meta/llama-3.3-70b-instruct", "meta/llama-3.1-70b-instruct", "meta/llama-3.1-8b-instruct", "nvidia/llama-3.1-nemotron-70b-instruct", "qwen/qwen2.5-72b-instruct"] if m]
         return await _call_openai_compat_json(
             prompt, api_key, "https://integrate.api.nvidia.com/v1/chat/completions", models, temperature
         )

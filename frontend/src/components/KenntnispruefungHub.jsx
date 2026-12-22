@@ -46,9 +46,10 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
   const PROVIDER_MODELS = {
     nvidia: [
       { id: 'meta/llama-3.3-70b-instruct', label: 'Meta Llama 3.3 70B Instruct (Önerilen)' },
+      { id: 'meta/llama-3.1-70b-instruct', label: 'Meta Llama 3.1 70B Instruct' },
+      { id: 'meta/llama-3.1-8b-instruct', label: 'Meta Llama 3.1 8B Instruct (Hızlı)' },
       { id: 'nvidia/llama-3.1-nemotron-70b-instruct', label: 'NVIDIA Nemotron 70B Instruct' },
       { id: 'qwen/qwen2.5-72b-instruct', label: 'Qwen 2.5 72B Instruct' },
-      { id: 'mistralai/mistral-large-2-instruct', label: 'Mistral Large 2' },
     ],
     gemini: [
       { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash' },
