@@ -55,7 +55,7 @@ export default function Navbar({ activeTab, setActiveTab, hasApiKey, onOpenSetti
             </div>
             <div>
               <span className="font-black text-base sm:text-lg bg-gradient-to-r from-teal-300 via-blue-300 to-indigo-300 bg-clip-text text-transparent">
-                Altuğ AI
+                Sınav Asistanı
               </span>
             </div>
           </div>

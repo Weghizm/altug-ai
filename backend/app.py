@@ -41,7 +41,7 @@ from kp_simulator import (
     generate_practical_scenario, evaluate_practical_exam, translate_practical_scenario
 )
 
-app = FastAPI(title="Altuğ AI - PDF Test & Chat & Anamnesis API", version="1.0.0")
+app = FastAPI(title="Sınav Asistanı - PDF Test & Chat & Anamnesis API", version="1.0.0")
 
 
 @app.exception_handler(EvaluationUnavailable)
