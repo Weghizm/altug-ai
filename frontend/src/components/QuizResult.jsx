@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Award, CheckCircle2, XCircle, HelpCircle, Download, RotateCcw, PlusCircle, Clock, BookOpen, Lightbulb, ChevronDown, ChevronUp } from 'lucide-react';
+import { downloadAuthorizedPdf } from '../api';
 
 export default function QuizResult({ result, onRetake, onNewQuiz }) {
   const [filter, setFilter] = useState('all'); // all, wrong, correct
@@ -47,7 +48,7 @@ export default function QuizResult({ result, onRetake, onNewQuiz }) {
   };
 
   const handleDownloadPdf = () => {
-    window.open(`/api/export-pdf/${result.quiz_id}?include_answers=true`, '_blank');
+    downloadAuthorizedPdf(`/api/export-pdf/${result.quiz_id}?include_answers=true`, `test_${result.quiz_id}.pdf`);
   };
 
   const optionLetters = ['A', 'B', 'C', 'D', 'E'];

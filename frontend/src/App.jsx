@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import Navbar from './components/Navbar';
+import AuthScreen from './components/AuthScreen';
 import PdfUploader from './components/PdfUploader';
 import TopicSelector from './components/TopicSelector';
 import QuizConfig from './components/QuizConfig';
@@ -13,11 +14,14 @@ import AnamnesisSolver from './components/AnamnesisSolver';
 import KenntnispruefungHub from './components/KenntnispruefungHub';
 import { Sparkles, BookOpen, AlertCircle, ArrowRight, ShieldCheck, CheckCircle2 } from 'lucide-react';
 import { translations } from './i18n';
-import { getLocalDocuments, saveLocalDocument, deleteLocalDocument } from './storage';
+import { apiFetch, getAuthToken, getAuthUser, setAuthUser, clearAuthSession } from './api';
 
 export default function App() {
   const [lang, setLang] = useState('tr'); // 'tr' | 'de'
   const t = translations[lang] || translations.tr;
+
+  const [currentUser, setCurrentUser] = useState(() => getAuthUser());
+  const [authChecked, setAuthChecked] = useState(() => !getAuthToken());
 
   const [activeTab, setActiveTab] = useState('anamnesis'); // 'anamnesis', 'kp', 'create', 'chat', 'documents', 'quizzes', 'history', 'player', 'result'
   
@@ -46,23 +50,60 @@ export default function App() {
   const [errorMessage, setErrorMessage] = useState('');
   const [infoBanner, setInfoBanner] = useState('');
 
-  // İlk veri yükleme
   useEffect(() => {
+    const handleUnauthorized = () => {
+      setCurrentUser(null);
+      setDocuments([]);
+      setQuizzes([]);
+      setResults([]);
+      setSettings(null);
+    };
+    window.addEventListener('auth:unauthorized', handleUnauthorized);
+
+    const token = getAuthToken();
+    if (!token) {
+      setAuthChecked(true);
+    } else {
+      apiFetch('/api/auth/me')
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (data?.user) {
+            setAuthUser(data.user);
+            setCurrentUser(data.user);
+          } else {
+            clearAuthSession();
+            setCurrentUser(null);
+          }
+        })
+        .catch(() => {
+          clearAuthSession();
+          setCurrentUser(null);
+        })
+        .finally(() => setAuthChecked(true));
+    }
+
+    return () => window.removeEventListener('auth:unauthorized', handleUnauthorized);
+  }, []);
+
+  // İlk veri yükleme (yalnızca oturum açıldığında)
+  useEffect(() => {
+    if (!currentUser) return;
     fetchDocuments();
     fetchQuizzes();
     fetchResults();
     fetchSettings();
-  }, []);
+  }, [currentUser]);
 
   const fetchDocuments = async () => {
+    const requestToken = getAuthToken();
     try {
       // 1. Önce kullanıcının kendi tarayıcısındaki kalıcı IndexedDB kütüphanesini al
-      const localDocs = await getLocalDocuments();
+      const localDocs = [];
 
       // 2. Sunucudaki belgeleri al
       let serverDocs = [];
       try {
-        const res = await fetch('/api/documents');
+        const res = await apiFetch('/api/documents');
         const data = await res.json();
         if (data.documents) {
           serverDocs = data.documents;
@@ -81,6 +122,7 @@ export default function App() {
       });
 
       const allDocs = Array.from(mergedMap.values());
+      if (requestToken !== getAuthToken()) return;
       setDocuments(allDocs);
       if (allDocs.length > 0 && !selectedDocId) {
         setSelectedDocId(allDocs[0].id);
@@ -91,10 +133,11 @@ export default function App() {
   };
 
   const fetchQuizzes = async () => {
+    const requestToken = getAuthToken();
     try {
-      const res = await fetch('/api/quizzes');
+      const res = await apiFetch('/api/quizzes');
       const data = await res.json();
-      if (data.quizzes) {
+      if (requestToken === getAuthToken() && data.quizzes) {
         setQuizzes(data.quizzes);
       }
     } catch (err) {
@@ -103,10 +146,11 @@ export default function App() {
   };
 
   const fetchResults = async () => {
+    const requestToken = getAuthToken();
     try {
-      const res = await fetch('/api/results');
+      const res = await apiFetch('/api/results');
       const data = await res.json();
-      if (data.results) {
+      if (requestToken === getAuthToken() && data.results) {
         setResults(data.results);
       }
     } catch (err) {
@@ -115,9 +159,11 @@ export default function App() {
   };
 
   const fetchSettings = async () => {
+    const requestToken = getAuthToken();
     try {
-      const res = await fetch('/api/settings');
+      const res = await apiFetch('/api/settings');
       const data = await res.json();
+      if (requestToken !== getAuthToken()) return;
       setSettings(data);
       if (data.default_difficulty) setDifficulty(data.default_difficulty);
       if (data.default_question_count) setQuestionCount(data.default_question_count);
@@ -128,7 +174,6 @@ export default function App() {
 
   const handleUploadSuccess = async (newDoc) => {
     // Tarayıcı içi kalıcı IndexedDB'ye kaydet (Render kapansa/güncellense bile kaybolmaz!)
-    await saveLocalDocument(newDoc);
 
     setDocuments((prev) => {
       const filtered = prev.filter((d) => d.id !== newDoc.id);
@@ -144,8 +189,8 @@ export default function App() {
   const handleDeleteDoc = async (docId) => {
     if (!window.confirm('Bu belgeyi silmek istediğinize emin misiniz?')) return;
     try {
-      await deleteLocalDocument(docId);
-      fetch(`/api/documents/${docId}`, { method: 'DELETE' }).catch(() => {});
+      const response = await apiFetch(`/api/documents/${docId}`, { method: 'DELETE' });
+      if (!response.ok) throw new Error('Document deletion failed');
       setDocuments((prev) => prev.filter((d) => d.id !== docId));
       if (selectedDocId === docId) {
         setSelectedDocId(documents.find((d) => d.id !== docId)?.id || null);
@@ -187,7 +232,7 @@ export default function App() {
     setIsGenerating(true);
 
     try {
-      const res = await fetch('/api/generate-quiz', {
+      const res = await apiFetch('/api/generate-quiz', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -221,7 +266,7 @@ export default function App() {
 
   const handleSubmitQuiz = async (submission) => {
     try {
-      const res = await fetch('/api/submit-quiz', {
+      const res = await apiFetch('/api/submit-quiz', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(submission)
@@ -246,7 +291,7 @@ export default function App() {
   const handleDeleteQuiz = async (quizId) => {
     if (!window.confirm('Bu testi silmek istediğinize emin misiniz?')) return;
     try {
-      await fetch(`/api/quizzes/${quizId}`, { method: 'DELETE' });
+      await apiFetch(`/api/quizzes/${quizId}`, { method: 'DELETE' });
       setQuizzes((prev) => prev.filter((q) => q.id !== quizId));
     } catch (err) {
       console.error('Test silinemedi:', err);
@@ -255,7 +300,7 @@ export default function App() {
 
   const handleSaveSettings = async (newSettings) => {
     try {
-      await fetch('/api/settings', {
+      await apiFetch('/api/settings', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(newSettings)
@@ -265,6 +310,27 @@ export default function App() {
       console.error('Ayarlar kaydedilemedi:', err);
     }
   };
+
+  const handleLogout = () => {
+    clearAuthSession();
+    setCurrentUser(null);
+    setDocuments([]);
+    setQuizzes([]);
+    setResults([]);
+    setSettings(null);
+  };
+
+  if (!authChecked) {
+    return (
+      <div className="min-h-screen bg-slate-950 text-slate-300 flex items-center justify-center text-sm">
+        Oturum kontrol ediliyor...
+      </div>
+    );
+  }
+
+  if (!currentUser) {
+    return <AuthScreen onAuthenticated={(user) => setCurrentUser(user)} />;
+  }
 
   const activeDoc = documents.find((d) => d.id === selectedDocId);
 
@@ -279,6 +345,8 @@ export default function App() {
         onOpenSettings={() => setIsSettingsOpen(true)}
         lang={lang}
         setLang={setLang}
+        currentUser={currentUser}
+        onLogout={handleLogout}
       />
 
       {/* Ana İçerik */}

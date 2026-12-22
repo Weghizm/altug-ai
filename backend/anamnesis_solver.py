@@ -110,8 +110,8 @@ async def solve_anamnesis_case(
     system_prompt = ANAMNESIS_PROMPT_DE if language.lower() == "de" else ANAMNESIS_PROMPT_TR
     clean_model = (model_name or "gemini-3.6-flash").replace("models/", "").strip()
 
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{clean_model}:generateContent?key={api_key}"
-    headers = {"Content-Type": "application/json"}
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{clean_model}:generateContent"
+    headers = {"Content-Type": "application/json", "x-goog-api-key": api_key}
     
     user_text = f"{system_prompt}\n\n"
     if anamnesis_text.strip():
@@ -143,8 +143,8 @@ async def solve_anamnesis_case(
         })
 
     clean_model = "gemini-3.5-flash-lite"
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{clean_model}:generateContent?key={api_key}"
-    headers = {"Content-Type": "application/json"}
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{clean_model}:generateContent"
+    headers = {"Content-Type": "application/json", "x-goog-api-key": api_key}
     payload = {
         "contents": [{"parts": parts}],
         "generationConfig": {
@@ -293,8 +293,8 @@ Birebir aynı JSON şemasında Türkçe olarak saf JSON ver:
 """
 
     clean_model = "gemini-3.5-flash-lite"
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{clean_model}:generateContent?key={api_key}"
-    headers = {"Content-Type": "application/json"}
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{clean_model}:generateContent"
+    headers = {"Content-Type": "application/json", "x-goog-api-key": api_key}
     payload = {
         "contents": [{"parts": [{"text": prompt}]}],
         "generationConfig": {

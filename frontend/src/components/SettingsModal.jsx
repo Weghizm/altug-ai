@@ -13,9 +13,6 @@ export default function SettingsModal({ isOpen, onClose, settings, onSaveSetting
   const handleSave = async (e) => {
     e.preventDefault();
     const trimmedKey = apiKey ? apiKey.trim() : '';
-    if (trimmedKey) {
-      localStorage.setItem('altug_gemini_api_key', trimmedKey);
-    }
     await onSaveSettings({
       gemini_api_key: trimmedKey || undefined,
       model_name: modelName,
@@ -81,9 +78,7 @@ export default function SettingsModal({ isOpen, onClose, settings, onSaveSetting
             />
             
             <p className="text-[11px] text-slate-500">
-              {localStorage.getItem('altug_gemini_api_key') ? (
-                <span className="text-emerald-400">✓ Tarayıcıda kalıcı API anahtarı kayıtlı (Render uyusa bile korunur).</span>
-              ) : settings?.has_api_key ? (
+              {settings?.has_api_key ? (
                 <span className="text-emerald-400">✓ Sistemde kayıtlı bir API anahtarı mevcut.</span>
               ) : (
                 <span>* API anahtarı olmadan test soruları dahili zengin şablon motoruyla üretilir.</span>

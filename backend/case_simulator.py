@@ -179,8 +179,8 @@ Aşağıda verilen Alman Anestezi Teknikeri (ATA) Kenntnisprüfung sınav vakas�
 \"\"\"
 """
 
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{clean_model}:generateContent?key={api_key}"
-    headers = {"Content-Type": "application/json"}
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{clean_model}:generateContent"
+    headers = {"Content-Type": "application/json", "x-goog-api-key": api_key}
     payload = {
         "contents": [{"parts": [{"text": prompt}]}],
         "generationConfig": {
@@ -244,8 +244,8 @@ async def generate_12_question_case(
     """
     clean_model = (model_name or "gemini-3.6-flash").replace("models/", "").strip()
 
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{clean_model}:generateContent?key={api_key}"
-    headers = {"Content-Type": "application/json"}
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{clean_model}:generateContent"
+    headers = {"Content-Type": "application/json", "x-goog-api-key": api_key}
     
     urgency_directive = ""
     if urgency_type == "elective":
@@ -278,8 +278,8 @@ Konu / Başlık: {topic}
         user_text += "\n\nKRİTİK VE ZORUNLU KURAL: Kaynak PDF kitapları Almanca dilinde olsa dahi, çıktıda yer alan 'turkish' nesnesi içindeki vaka başlığı (title), hasta öyküsü (patient_story), muayene ve vital bulgular (vital_and_findings), epikriz özeti (anamnesis_summary) ve 12 sorunun tamamı ile ideal hekim cevaplarının TAMAMINI %100 AKICI, KUSURSUZ VE ANLAŞILIR TÜRKÇEYE ÇEVİREREK üret. 'turkish' alanı içinde ASLA Almanca soru veya Almanca cümle bırakma!"
 
     clean_model = (model_name or "gemini-2.5-flash").replace("models/", "").strip()
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{clean_model}:generateContent?key={api_key}"
-    headers = {"Content-Type": "application/json"}
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{clean_model}:generateContent"
+    headers = {"Content-Type": "application/json", "x-goog-api-key": api_key}
     
     payload = {
         "contents": [{"parts": [{"text": user_text}]}],
@@ -560,8 +560,8 @@ Yanıtını SADECE aşağıdaki saf JSON formatında ver:
                 })
 
     clean_model = "gemini-3.5-flash-lite"
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{clean_model}:generateContent?key={api_key}"
-    headers = {"Content-Type": "application/json"}
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{clean_model}:generateContent"
+    headers = {"Content-Type": "application/json", "x-goog-api-key": api_key}
     payload = {
         "contents": [{"parts": parts}],
         "generationConfig": {

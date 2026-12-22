@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { apiFetch } from '../api';
 import {
   Award, Calendar, CheckCircle2, XCircle, Clock, Stethoscope,
   Activity, ShieldAlert, Sparkles, ChevronRight, RotateCcw,
@@ -78,14 +79,14 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
     const saved = localStorage.getItem('altug_v2_model') || 'gemini-3.5-flash-lite';
     return ['gemini-3.8-pro', 'gemini-2.5-flash', 'gemini-2.5-pro'].includes(saved) ? 'gemini-3.5-flash-lite' : saved;
   });
-  const [v2ApiKey, setV2ApiKey] = useState(() => localStorage.getItem('altug_v2_api_key') || '');
+  const [v2ApiKey, setV2ApiKey] = useState('');
   const [showAiPanel, setShowAiPanel] = useState(false);
 
   const [errorMsg, setErrorMsg] = useState('');
 
   const getSavedApiKey = () => {
     try {
-      return v2ApiKey.trim() || localStorage.getItem('altug_v2_api_key') || localStorage.getItem('altug_gemini_api_key') || undefined;
+      return v2ApiKey.trim() || undefined;
     } catch {
       return undefined;
     }
@@ -102,9 +103,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
 
   const buildAiPayload = () => {
     const key = getSavedApiKey();
-    return key
-      ? { api_key: key, provider: v2Provider, model_name: v2Model }
-      : {};
+    return { ...(key ? { api_key: key } : {}), provider: v2Provider, model_name: v2Model };
   };
   const handleSaveV2Ai = (nextProvider, nextModel, nextKey) => {
     setV2Provider(nextProvider);
@@ -113,12 +112,6 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
     try {
       localStorage.setItem('altug_v2_provider', nextProvider);
       localStorage.setItem('altug_v2_model', nextModel);
-      if (nextKey.trim()) {
-        localStorage.setItem('altug_v2_api_key', nextKey.trim());
-      } else {
-        localStorage.removeItem('altug_v2_api_key');
-        localStorage.removeItem('altug_gemini_api_key');
-      }
     } catch {}
   };
 
@@ -130,7 +123,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
     setErrorMsg('');
     try {
       if (oralCase && oralCase.language !== newLang) {
-        const res = await fetch('/api/kp/oral/translate', {
+        const res = await apiFetch('/api/kp/oral/translate', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ data: oralCase, target_language: newLang, ...buildAiPayload() }),
@@ -142,7 +135,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
         }
       }
       if (pracScenario && pracScenario.language !== newLang) {
-        const res = await fetch('/api/kp/practical/translate', {
+        const res = await apiFetch('/api/kp/practical/translate', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ data: pracScenario, target_language: newLang, ...buildAiPayload() }),
@@ -174,7 +167,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
 
   const fetchCurriculum = async () => {
     try {
-      const res = await fetch('/api/kp/curriculum');
+      const res = await apiFetch('/api/kp/curriculum');
       const data = await safeJson(res);
       if (data.success) {
         setCurriculum(data.curriculum);
@@ -218,7 +211,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
     setShowHints({});
     setPrepSeconds(0);
     try {
-      const res = await fetch('/api/kp/oral/generate', {
+      const res = await apiFetch('/api/kp/oral/generate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -252,7 +245,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
     setOralLoading(true);
     setErrorMsg('');
     try {
-      const res = await fetch('/api/kp/oral/evaluate', {
+      const res = await apiFetch('/api/kp/oral/evaluate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -289,7 +282,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
     setPracActions({});
     setActivePhaseIdx(0);
     try {
-      const res = await fetch('/api/kp/practical/generate', {
+      const res = await apiFetch('/api/kp/practical/generate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -323,7 +316,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
     setPracLoading(true);
     setErrorMsg('');
     try {
-      const res = await fetch('/api/kp/practical/evaluate', {
+      const res = await apiFetch('/api/kp/practical/evaluate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -349,7 +342,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
 
   const handleDeleteAttempt = async (id) => {
     try {
-      await fetch(`/api/kp/attempts/${id}`, { method: 'DELETE' });
+      await apiFetch(`/api/kp/attempts/${id}`, { method: 'DELETE' });
       fetchCurriculum();
     } catch (err) {
       console.error(err);
@@ -515,7 +508,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
               onChange={(e) => {
                 const p = e.target.value;
                 const firstModel = PROVIDER_MODELS[p]?.[0]?.id || '';
-                handleSaveV2Ai(p, firstModel, v2ApiKey);
+                handleSaveV2Ai(p, firstModel, '');
               }}
               className="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-100 font-semibold"
             >

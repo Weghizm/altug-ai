@@ -15,14 +15,41 @@ def get_db_connection():
     conn.row_factory = sqlite3.Row
     return conn
 
+def _ensure_column(cursor, table: str, column: str, col_type: str = "TEXT"):
+    cursor.execute(f"PRAGMA table_info({table})")
+    cols = {row[1] for row in cursor.fetchall()}
+    if column not in cols:
+        cursor.execute(f"ALTER TABLE {table} ADD COLUMN {column} {col_type}")
+
 def init_db():
     conn = get_db_connection()
     cursor = conn.cursor()
+
+    # Kullanıcılar tablosu
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS users (
+        id TEXT PRIMARY KEY,
+        username TEXT UNIQUE NOT NULL,
+        password_hash TEXT NOT NULL,
+        created_at TEXT NOT NULL
+    )
+    """)
+
+    # Kullanıcıya özel ayarlar tablosu
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS user_settings (
+        user_id TEXT NOT NULL,
+        key TEXT NOT NULL,
+        value TEXT NOT NULL,
+        PRIMARY KEY (user_id, key)
+    )
+    """)
     
     # PDF Belgeleri tablosu
     cursor.execute("""
     CREATE TABLE IF NOT EXISTS documents (
         id TEXT PRIMARY KEY,
+        user_id TEXT,
         filename TEXT NOT NULL,
         filepath TEXT NOT NULL,
         file_size INTEGER NOT NULL,
@@ -36,6 +63,7 @@ def init_db():
     cursor.execute("""
     CREATE TABLE IF NOT EXISTS quizzes (
         id TEXT PRIMARY KEY,
+        user_id TEXT,
         title TEXT NOT NULL,
         doc_id TEXT,
         topics_json TEXT NOT NULL,
@@ -50,6 +78,7 @@ def init_db():
     cursor.execute("""
     CREATE TABLE IF NOT EXISTS quiz_results (
         id TEXT PRIMARY KEY,
+        user_id TEXT,
         quiz_id TEXT NOT NULL,
         quiz_title TEXT NOT NULL,
         score INTEGER NOT NULL,
@@ -62,7 +91,7 @@ def init_db():
     )
     """)
     
-    # Uygulama Ayarları tablosu (API Anahtarı, Tercihler vb.)
+    # Uygulama Ayarları tablosu (eski global ayarlar - geriye dönük uyumluluk)
     cursor.execute("""
     CREATE TABLE IF NOT EXISTS settings (
         key TEXT PRIMARY KEY,
@@ -74,6 +103,7 @@ def init_db():
     cursor.execute("""
     CREATE TABLE IF NOT EXISTS chat_messages (
         id TEXT PRIMARY KEY,
+        user_id TEXT,
         session_id TEXT NOT NULL,
         doc_id TEXT,
         role TEXT NOT NULL,
@@ -87,6 +117,7 @@ def init_db():
     cursor.execute("""
     CREATE TABLE IF NOT EXISTS case_evaluations (
         id TEXT PRIMARY KEY,
+        user_id TEXT,
         case_id TEXT,
         case_title TEXT NOT NULL,
         source_type TEXT NOT NULL,
@@ -107,6 +138,7 @@ def init_db():
     cursor.execute("""
     CREATE TABLE IF NOT EXISTS kp_attempts (
         id TEXT PRIMARY KEY,
+        user_id TEXT,
         mode TEXT NOT NULL,
         domain_id TEXT,
         title TEXT NOT NULL,
@@ -117,18 +149,59 @@ def init_db():
         completed_at TEXT NOT NULL
     )
     """)
+
+    # Mevcut tablolara user_id sütununu güvenli şekilde ekle
+    for tbl in ("documents", "quizzes", "quiz_results", "chat_messages", "case_evaluations", "kp_attempts"):
+        _ensure_column(cursor, tbl, "user_id", "TEXT")
     
     conn.commit()
     conn.close()
 
-def save_document(doc_id: str, filename: str, filepath: str, file_size: int, page_count: int, topics: List[Dict]) -> Dict:
+# ----------------- KULLANICI YÖNETİMİ -----------------
+
+def create_user(username: str, password_hash: str) -> Dict[str, Any]:
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    user_id = str(uuid.uuid4())
+    now = datetime.now().isoformat()
+    cursor.execute(
+        "INSERT INTO users (id, username, password_hash, created_at) VALUES (?, ?, ?, ?)",
+        (user_id, username, password_hash, now),
+    )
+    conn.commit()
+    conn.close()
+    return {"id": user_id, "username": username, "created_at": now}
+
+def get_user_with_password_by_username(username: str) -> Optional[Dict[str, Any]]:
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute(
+        "SELECT id, username, password_hash, created_at FROM users WHERE username = ?",
+        (username,),
+    )
+    r = cursor.fetchone()
+    conn.close()
+    return dict(r) if r else None
+
+def get_user_by_id(user_id: str) -> Optional[Dict[str, Any]]:
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute(
+        "SELECT id, username, created_at FROM users WHERE id = ?",
+        (user_id,),
+    )
+    r = cursor.fetchone()
+    conn.close()
+    return dict(r) if r else None
+
+def save_document(doc_id: str, filename: str, filepath: str, file_size: int, page_count: int, topics: List[Dict], user_id: str) -> Dict:
     conn = get_db_connection()
     cursor = conn.cursor()
     now = datetime.now().isoformat()
     cursor.execute("""
-    INSERT OR REPLACE INTO documents (id, filename, filepath, file_size, page_count, uploaded_at, topics_json)
-    VALUES (?, ?, ?, ?, ?, ?, ?)
-    """, (doc_id, filename, filepath, file_size, page_count, now, json.dumps(topics, ensure_ascii=False)))
+    INSERT OR REPLACE INTO documents (id, user_id, filename, filepath, file_size, page_count, uploaded_at, topics_json)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    """, (doc_id, user_id, filename, filepath, file_size, page_count, now, json.dumps(topics, ensure_ascii=False)))
     conn.commit()
     conn.close()
     return {
@@ -140,10 +213,13 @@ def save_document(doc_id: str, filename: str, filepath: str, file_size: int, pag
         "topics": topics
     }
 
-def get_documents() -> List[Dict]:
+def get_documents(user_id: str) -> List[Dict]:
     conn = get_db_connection()
     cursor = conn.cursor()
-    cursor.execute("SELECT id, filename, filepath, file_size, page_count, uploaded_at, topics_json FROM documents ORDER BY uploaded_at DESC")
+    cursor.execute(
+        "SELECT id, filename, filepath, file_size, page_count, uploaded_at, topics_json FROM documents WHERE user_id = ? ORDER BY uploaded_at DESC",
+        (user_id,),
+    )
     rows = cursor.fetchall()
     docs = []
     for r in rows:
@@ -159,10 +235,13 @@ def get_documents() -> List[Dict]:
     conn.close()
     return docs
 
-def get_document_by_id(doc_id: str) -> Optional[Dict]:
+def get_document_by_id(doc_id: str, user_id: str) -> Optional[Dict]:
     conn = get_db_connection()
     cursor = conn.cursor()
-    cursor.execute("SELECT id, filename, filepath, file_size, page_count, uploaded_at, topics_json FROM documents WHERE id = ?", (doc_id,))
+    cursor.execute(
+        "SELECT id, filename, filepath, file_size, page_count, uploaded_at, topics_json FROM documents WHERE id = ? AND user_id = ?",
+        (doc_id, user_id),
+    )
     r = cursor.fetchone()
     conn.close()
     if not r:
@@ -177,8 +256,10 @@ def get_document_by_id(doc_id: str) -> Optional[Dict]:
         "topics": json.loads(r["topics_json"])
     }
 
-def delete_document(doc_id: str):
-    doc = get_document_by_id(doc_id)
+def delete_document(doc_id: str, user_id: str) -> bool:
+    doc = get_document_by_id(doc_id, user_id)
+    if not doc:
+        return False
     if doc and os.path.exists(doc["filepath"]):
         try:
             os.remove(doc["filepath"])
@@ -186,18 +267,20 @@ def delete_document(doc_id: str):
             pass
     conn = get_db_connection()
     cursor = conn.cursor()
-    cursor.execute("DELETE FROM documents WHERE id = ?", (doc_id,))
+    cursor.execute("DELETE FROM documents WHERE id = ? AND user_id = ?", (doc_id, user_id))
+    deleted = cursor.rowcount > 0
     conn.commit()
     conn.close()
+    return deleted
 
-def save_quiz(quiz_id: str, title: str, doc_id: Optional[str], topics: List[str], difficulty: str, question_count: int, questions: List[Dict]) -> Dict:
+def save_quiz(quiz_id: str, title: str, doc_id: Optional[str], topics: List[str], difficulty: str, question_count: int, questions: List[Dict], user_id: str) -> Dict:
     conn = get_db_connection()
     cursor = conn.cursor()
     now = datetime.now().isoformat()
     cursor.execute("""
-    INSERT OR REPLACE INTO quizzes (id, title, doc_id, topics_json, difficulty, question_count, created_at, questions_json)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-    """, (quiz_id, title, doc_id, json.dumps(topics, ensure_ascii=False), difficulty, question_count, now, json.dumps(questions, ensure_ascii=False)))
+    INSERT OR REPLACE INTO quizzes (id, user_id, title, doc_id, topics_json, difficulty, question_count, created_at, questions_json)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    """, (quiz_id, user_id, title, doc_id, json.dumps(topics, ensure_ascii=False), difficulty, question_count, now, json.dumps(questions, ensure_ascii=False)))
     conn.commit()
     conn.close()
     return {
@@ -211,10 +294,13 @@ def save_quiz(quiz_id: str, title: str, doc_id: Optional[str], topics: List[str]
         "questions": questions
     }
 
-def get_quizzes() -> List[Dict]:
+def get_quizzes(user_id: str) -> List[Dict]:
     conn = get_db_connection()
     cursor = conn.cursor()
-    cursor.execute("SELECT id, title, doc_id, topics_json, difficulty, question_count, created_at, questions_json FROM quizzes ORDER BY created_at DESC")
+    cursor.execute(
+        "SELECT id, title, doc_id, topics_json, difficulty, question_count, created_at, questions_json FROM quizzes WHERE user_id = ? ORDER BY created_at DESC",
+        (user_id,),
+    )
     rows = cursor.fetchall()
     quizzes = []
     for r in rows:
@@ -231,10 +317,13 @@ def get_quizzes() -> List[Dict]:
     conn.close()
     return quizzes
 
-def get_quiz_by_id(quiz_id: str) -> Optional[Dict]:
+def get_quiz_by_id(quiz_id: str, user_id: str) -> Optional[Dict]:
     conn = get_db_connection()
     cursor = conn.cursor()
-    cursor.execute("SELECT id, title, doc_id, topics_json, difficulty, question_count, created_at, questions_json FROM quizzes WHERE id = ?", (quiz_id,))
+    cursor.execute(
+        "SELECT id, title, doc_id, topics_json, difficulty, question_count, created_at, questions_json FROM quizzes WHERE id = ? AND user_id = ?",
+        (quiz_id, user_id),
+    )
     r = cursor.fetchone()
     conn.close()
     if not r:
@@ -250,23 +339,26 @@ def get_quiz_by_id(quiz_id: str) -> Optional[Dict]:
         "questions": json.loads(r["questions_json"])
     }
 
-def delete_quiz(quiz_id: str):
+def delete_quiz(quiz_id: str, user_id: str) -> bool:
     conn = get_db_connection()
     cursor = conn.cursor()
-    cursor.execute("DELETE FROM quizzes WHERE id = ?", (quiz_id,))
-    cursor.execute("DELETE FROM quiz_results WHERE quiz_id = ?", (quiz_id,))
+    cursor.execute("DELETE FROM quizzes WHERE id = ? AND user_id = ?", (quiz_id, user_id))
+    deleted = cursor.rowcount > 0
+    if deleted:
+        cursor.execute("DELETE FROM quiz_results WHERE quiz_id = ? AND user_id = ?", (quiz_id, user_id))
     conn.commit()
     conn.close()
+    return deleted
 
-def save_quiz_result(quiz_id: str, quiz_title: str, score: int, total_questions: int, percentage: float, time_spent: int, answers: List[Dict]) -> Dict:
+def save_quiz_result(quiz_id: str, quiz_title: str, score: int, total_questions: int, percentage: float, time_spent: int, answers: List[Dict], user_id: str) -> Dict:
     conn = get_db_connection()
     cursor = conn.cursor()
     result_id = str(uuid.uuid4())
     now = datetime.now().isoformat()
     cursor.execute("""
-    INSERT INTO quiz_results (id, quiz_id, quiz_title, score, total_questions, percentage, time_spent_seconds, completed_at, answers_json)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-    """, (result_id, quiz_id, quiz_title, score, total_questions, percentage, time_spent, now, json.dumps(answers, ensure_ascii=False)))
+    INSERT INTO quiz_results (id, user_id, quiz_id, quiz_title, score, total_questions, percentage, time_spent_seconds, completed_at, answers_json)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    """, (result_id, user_id, quiz_id, quiz_title, score, total_questions, percentage, time_spent, now, json.dumps(answers, ensure_ascii=False)))
     conn.commit()
     conn.close()
     return {
@@ -281,10 +373,13 @@ def save_quiz_result(quiz_id: str, quiz_title: str, score: int, total_questions:
         "answers": answers
     }
 
-def get_quiz_results() -> List[Dict]:
+def get_quiz_results(user_id: str) -> List[Dict]:
     conn = get_db_connection()
     cursor = conn.cursor()
-    cursor.execute("SELECT id, quiz_id, quiz_title, score, total_questions, percentage, time_spent_seconds, completed_at, answers_json FROM quiz_results ORDER BY completed_at DESC")
+    cursor.execute(
+        "SELECT id, quiz_id, quiz_title, score, total_questions, percentage, time_spent_seconds, completed_at, answers_json FROM quiz_results WHERE user_id = ? ORDER BY completed_at DESC",
+        (user_id,),
+    )
     rows = cursor.fetchall()
     results = []
     for r in rows:
@@ -301,6 +396,23 @@ def get_quiz_results() -> List[Dict]:
         })
     conn.close()
     return results
+
+def get_user_setting(user_id: str, key: str, default: Any = None) -> Any:
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute("SELECT value FROM user_settings WHERE user_id = ? AND key = ?", (user_id, key))
+    r = cursor.fetchone()
+    conn.close()
+    if r:
+        return r["value"]
+    return default
+
+def set_user_setting(user_id: str, key: str, value: str):
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute("INSERT OR REPLACE INTO user_settings (user_id, key, value) VALUES (?, ?, ?)", (user_id, key, value))
+    conn.commit()
+    conn.close()
 
 def get_setting(key: str, default: Any = None) -> Any:
     conn = get_db_connection()
@@ -319,23 +431,22 @@ def set_setting(key: str, value: str):
     conn.commit()
     conn.close()
 
-def save_chat_message(session_id: str, role: str, content: str, doc_id: Optional[str] = None, image_data: Optional[str] = None) -> Dict:
+def save_chat_message(session_id: str, role: str, content: str, doc_id: Optional[str] = None, image_data: Optional[str] = None, user_id: str = "") -> Dict:
     conn = get_db_connection()
     cursor = conn.cursor()
     msg_id = str(uuid.uuid4())
     now = datetime.now().isoformat()
     try:
         cursor.execute("""
-        INSERT INTO chat_messages (id, session_id, doc_id, role, content, image_data, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
-        """, (msg_id, session_id, doc_id, role, content, image_data, now))
+        INSERT INTO chat_messages (id, user_id, session_id, doc_id, role, content, image_data, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        """, (msg_id, user_id, session_id, doc_id, role, content, image_data, now))
     except sqlite3.OperationalError:
-        # Eğer image_data kolonu henüz yoksa ekle
         cursor.execute("ALTER TABLE chat_messages ADD COLUMN image_data TEXT")
         cursor.execute("""
-        INSERT INTO chat_messages (id, session_id, doc_id, role, content, image_data, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
-        """, (msg_id, session_id, doc_id, role, content, image_data, now))
+        INSERT INTO chat_messages (id, user_id, session_id, doc_id, role, content, image_data, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        """, (msg_id, user_id, session_id, doc_id, role, content, image_data, now))
         
     conn.commit()
     conn.close()
@@ -349,35 +460,35 @@ def save_chat_message(session_id: str, role: str, content: str, doc_id: Optional
         "created_at": now
     }
 
-def get_chat_history(session_id: str = "default", limit: int = 50) -> List[Dict]:
+def get_chat_history(user_id: str, session_id: str = "default", limit: int = 50) -> List[Dict]:
     conn = get_db_connection()
     cursor = conn.cursor()
     try:
         cursor.execute("""
         SELECT id, session_id, doc_id, role, content, image_data, created_at
         FROM chat_messages
-        WHERE session_id = ?
+        WHERE user_id = ? AND session_id = ?
         ORDER BY created_at ASC
         LIMIT ?
-        """, (session_id, limit))
+        """, (user_id, session_id, limit))
     except sqlite3.OperationalError:
         cursor.execute("""
         SELECT id, session_id, doc_id, role, content, created_at
         FROM chat_messages
-        WHERE session_id = ?
+        WHERE user_id = ? AND session_id = ?
         ORDER BY created_at ASC
         LIMIT ?
-        """, (session_id, limit))
+        """, (user_id, session_id, limit))
         
     rows = cursor.fetchall()
     history = [dict(r) for r in rows]
     conn.close()
     return history
 
-def clear_chat_history(session_id: str = "default"):
+def clear_chat_history(user_id: str, session_id: str = "default"):
     conn = get_db_connection()
     cursor = conn.cursor()
-    cursor.execute("DELETE FROM chat_messages WHERE session_id = ?", (session_id,))
+    cursor.execute("DELETE FROM chat_messages WHERE user_id = ? AND session_id = ?", (user_id, session_id))
     conn.commit()
     conn.close()
 
@@ -396,19 +507,21 @@ def save_case_evaluation(
     evaluations: List[Dict],
     strengths: Optional[List[str]] = None,
     weaknesses: Optional[List[str]] = None,
-    recurring_mistakes: Optional[List[str]] = None
+    recurring_mistakes: Optional[List[str]] = None,
+    user_id: str = "",
 ) -> Dict:
     conn = get_db_connection()
     cursor = conn.cursor()
     now = datetime.now().isoformat()
     cursor.execute("""
     INSERT OR REPLACE INTO case_evaluations (
-        id, case_id, case_title, source_type, language, score, max_score, percentage,
+        id, user_id, case_id, case_title, source_type, language, score, max_score, percentage,
         overall_feedback, evaluations_json, strengths_json, weaknesses_json, recurring_mistakes_json, completed_at
     )
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     """, (
         eval_id,
+        user_id,
         case_id or str(uuid.uuid4()),
         case_title,
         source_type or "web",
@@ -435,16 +548,17 @@ def save_case_evaluation(
         "completed_at": now
     }
 
-def get_case_evaluations_history(limit: int = 25) -> List[Dict]:
+def get_case_evaluations_history(user_id: str, limit: int = 25) -> List[Dict]:
     conn = get_db_connection()
     cursor = conn.cursor()
     cursor.execute("""
     SELECT id, case_id, case_title, source_type, language, score, max_score, percentage,
            overall_feedback, evaluations_json, strengths_json, weaknesses_json, recurring_mistakes_json, completed_at
     FROM case_evaluations
+    WHERE user_id = ?
     ORDER BY completed_at DESC
     LIMIT ?
-    """, (limit,))
+    """, (user_id, limit))
     rows = cursor.fetchall()
     history = []
     for r in rows:
@@ -457,11 +571,11 @@ def get_case_evaluations_history(limit: int = 25) -> List[Dict]:
     conn.close()
     return history
 
-def get_student_learning_analytics() -> Dict[str, Any]:
+def get_student_learning_analytics(user_id: str) -> Dict[str, Any]:
     """
     Öğrencinin geçmiş tüm vaka çözümlerini analiz ederek gelişim trendini ve sık yapılan hataları hesaplar.
     """
-    history = get_case_evaluations_history(limit=50)
+    history = get_case_evaluations_history(user_id=user_id, limit=50)
     if not history:
         return {
             "total_cases_solved": 0,
@@ -518,17 +632,19 @@ def get_student_learning_analytics() -> Dict[str, Any]:
         "overall_summary": f"Toplam {total_cases} vaka tamamlandı. Ortalama başarı: %{avg_percentage}."
     }
 
-def delete_case_evaluation(eval_id: str):
+def delete_case_evaluation(eval_id: str, user_id: str) -> bool:
     conn = get_db_connection()
     cursor = conn.cursor()
-    cursor.execute("DELETE FROM case_evaluations WHERE id = ?", (eval_id,))
+    cursor.execute("DELETE FROM case_evaluations WHERE id = ? AND user_id = ?", (eval_id, user_id))
+    deleted = cursor.rowcount > 0
     conn.commit()
     conn.close()
+    return deleted
 
-def clear_case_evaluations_history():
+def clear_case_evaluations_history(user_id: str):
     conn = get_db_connection()
     cursor = conn.cursor()
-    cursor.execute("DELETE FROM case_evaluations")
+    cursor.execute("DELETE FROM case_evaluations WHERE user_id = ?", (user_id,))
     conn.commit()
     conn.close()
 
@@ -542,16 +658,18 @@ def save_kp_attempt(
     grade: float,
     passed: bool,
     details: Dict[str, Any],
+    user_id: str = "",
 ) -> Dict[str, Any]:
     conn = get_db_connection()
     cursor = conn.cursor()
     attempt_id = str(uuid.uuid4())
     now = datetime.now().isoformat()
     cursor.execute("""
-    INSERT INTO kp_attempts (id, mode, domain_id, title, language, grade, passed, details_json, completed_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO kp_attempts (id, user_id, mode, domain_id, title, language, grade, passed, details_json, completed_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     """, (
         attempt_id,
+        user_id,
         mode,
         domain_id or "",
         title,
@@ -575,15 +693,16 @@ def save_kp_attempt(
         "completed_at": now,
     }
 
-def get_kp_attempts(limit: int = 30) -> List[Dict[str, Any]]:
+def get_kp_attempts(user_id: str, limit: int = 30) -> List[Dict[str, Any]]:
     conn = get_db_connection()
     cursor = conn.cursor()
     cursor.execute("""
     SELECT id, mode, domain_id, title, language, grade, passed, details_json, completed_at
     FROM kp_attempts
+    WHERE user_id = ?
     ORDER BY completed_at DESC
     LIMIT ?
-    """, (limit,))
+    """, (user_id, limit))
     rows = cursor.fetchall()
     conn.close()
     results = []
@@ -601,8 +720,8 @@ def get_kp_attempts(limit: int = 30) -> List[Dict[str, Any]]:
         })
     return results
 
-def get_kp_progress() -> Dict[str, Any]:
-    attempts = get_kp_attempts(limit=200)
+def get_kp_progress(user_id: str) -> Dict[str, Any]:
+    attempts = get_kp_attempts(user_id=user_id, limit=200)
     oral_attempts = [a for a in attempts if a["mode"] == "oral"]
     practical_attempts = [a for a in attempts if a["mode"] == "practical"]
 
@@ -642,12 +761,14 @@ def get_kp_progress() -> Dict[str, Any]:
         "practical_stats": practical_stats,
     }
 
-def delete_kp_attempt(attempt_id: str):
+def delete_kp_attempt(attempt_id: str, user_id: str) -> bool:
     conn = get_db_connection()
     cursor = conn.cursor()
-    cursor.execute("DELETE FROM kp_attempts WHERE id = ?", (attempt_id,))
+    cursor.execute("DELETE FROM kp_attempts WHERE id = ? AND user_id = ?", (attempt_id, user_id))
+    deleted = cursor.rowcount > 0
     conn.commit()
     conn.close()
+    return deleted
 
 # Veritabanını ilk başlatmada hazırla
 init_db()

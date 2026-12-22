@@ -227,11 +227,12 @@ def _load_pdf_context(
     doc_id: Optional[str],
     target_kb: Optional[str] = None,
     target_domain: Optional[str] = None,
+    user_id: str = "",
 ) -> str:
     if not doc_id:
         return ""
     try:
-        doc = get_document_by_id(doc_id)
+        doc = get_document_by_id(doc_id, user_id)
         if not doc or not doc.get("topics"):
             return ""
         return get_relevant_kp_context(
@@ -257,11 +258,12 @@ async def generate_oral_case(
     api_key: str = "",
     model_name: str = "gemini-3.8-flash",
     provider: Optional[str] = None,
+    user_id: str = "",
 ) -> Dict[str, Any]:
     if not api_key or len(api_key.strip()) < 10:
         return _mock_oral_case(focus_kb=focus_kb, custom_topic=custom_topic, language=language)
 
-    pdf_ctx = _load_pdf_context(doc_id, target_kb=focus_kb)
+    pdf_ctx = _load_pdf_context(doc_id, target_kb=focus_kb, user_id=user_id)
     kb_list_text = "\n".join(
         f"- {kb['id']} ({kb['code']}, {kb['hours']} Std.): {kb['title_de']}"
         for kb in ORAL_KOMPETENZBEREICHE
@@ -490,12 +492,13 @@ async def generate_practical_scenario(
     api_key: str = "",
     model_name: str = "gemini-3.8-flash",
     provider: Optional[str] = None,
+    user_id: str = "",
 ) -> Dict[str, Any]:
     domain = next((d for d in PRACTICAL_DOMAINS if d["id"] == domain_id), PRACTICAL_DOMAINS[0])
     if not api_key or len(api_key.strip()) < 10:
         return _mock_practical_scenario(domain, urgency, language, custom_topic=custom_topic)
 
-    pdf_ctx = _load_pdf_context(doc_id, target_domain=domain_id)
+    pdf_ctx = _load_pdf_context(doc_id, target_domain=domain_id, user_id=user_id)
     lang_instruction = (
         "Schreibe alle Felder auf Deutsch nach DGAI/RKI/ATA-OTA-APrV-Standard."
         if language == "de"

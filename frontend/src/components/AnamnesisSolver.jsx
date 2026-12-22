@@ -1,6 +1,7 @@
 import React, { useState, useRef } from 'react';
 import { Stethoscope, Camera, UploadCloud, X, Send, Sparkles, Copy, Check, Download, AlertCircle, Loader2, FileText, CheckCircle2, ChevronRight, Activity, ShieldAlert, Lightbulb, Globe, ArrowLeftRight, Plus, Images, Award, HelpCircle, Printer } from 'lucide-react';
 import { translations } from '../i18n';
+import { apiFetch } from '../api';
 import CaseSimulator from './CaseSimulator';
 
 export default function AnamnesisSolver({ lang = 'tr', setLang, documents, selectedDocId }) {
@@ -69,7 +70,7 @@ export default function AnamnesisSolver({ lang = 'tr', setLang, documents, selec
     setCachedAnalyses({ tr: null, de: null });
 
     try {
-      const res = await fetch('/api/solve-anamnesis', {
+      const res = await apiFetch('/api/solve-anamnesis', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -117,7 +118,7 @@ export default function AnamnesisSolver({ lang = 'tr', setLang, documents, selec
     setErrorMessage('');
 
     try {
-      const res = await fetch('/api/translate-analysis', {
+      const res = await apiFetch('/api/translate-analysis', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

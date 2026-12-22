@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Sparkles, Stethoscope, CheckCircle2, AlertCircle, Loader2, Send, Copy, Check, Lightbulb, ChevronRight, BookOpen, Activity, ShieldCheck, UserCheck, MessageSquare, Award, ArrowRight, RotateCcw, Globe, FileText, Search, Printer, BookMarked, Edit3, Download, UploadCloud, Image, Trash2, History, TrendingUp, AlertTriangle, TrendingDown, X, Eye, Camera, RefreshCw, Smartphone, CheckSquare, Square } from 'lucide-react';
 import { translations } from '../i18n';
+import { apiFetch } from '../api';
 
 export default function CaseSimulator({ lang = 'tr', documents = [], selectedDocId }) {
   const t = translations[lang] || translations.tr;
@@ -18,7 +19,7 @@ export default function CaseSimulator({ lang = 'tr', documents = [], selectedDoc
     setIsDownloadingPdf(true);
     setErrorMessage('');
     try {
-      const res = await fetch('/api/export-case-pdf', {
+      const res = await apiFetch('/api/export-case-pdf', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ case_data: caseData })
@@ -142,7 +143,7 @@ export default function CaseSimulator({ lang = 'tr', documents = [], selectedDoc
     setIsTranslatingCase(true);
     setErrorMessage('');
     try {
-      const res = await fetch('/api/translate-case', {
+      const res = await apiFetch('/api/translate-case', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -264,12 +265,12 @@ export default function CaseSimulator({ lang = 'tr', documents = [], selectedDoc
   // Öğrenci Analitiği ve Geçmişini Yükle
   const loadStudentAnalytics = async () => {
     try {
-      const res = await fetch('/api/case-analytics');
+      const res = await apiFetch('/api/case-analytics');
       if (res.ok) {
         const data = await res.json();
         setStudentAnalytics(data.analytics);
       }
-      const histRes = await fetch('/api/case-history');
+      const histRes = await apiFetch('/api/case-history');
       if (histRes.ok) {
         const histData = await histRes.json();
         setCaseHistory(histData.history || []);
@@ -343,7 +344,7 @@ export default function CaseSimulator({ lang = 'tr', documents = [], selectedDoc
         topics: (d.topics || []).slice(0, 15)
       }));
 
-      const res = await fetch('/api/generate-case-exam', {
+      const res = await apiFetch('/api/generate-case-exam', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -439,7 +440,7 @@ export default function CaseSimulator({ lang = 'tr', documents = [], selectedDoc
     setIsEvaluating(true);
 
     try {
-      const res = await fetch('/api/evaluate-case-exam', {
+      const res = await apiFetch('/api/evaluate-case-exam', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -470,7 +471,7 @@ export default function CaseSimulator({ lang = 'tr', documents = [], selectedDoc
   const handleDeleteHistoryItem = async (evalId) => {
     if (!window.confirm('Bu vaka sonucunu geçmişten silmek istediğinize emin misiniz?')) return;
     try {
-      await fetch(`/api/case-history/${evalId}`, { method: 'DELETE' });
+      await apiFetch(`/api/case-history/${evalId}`, { method: 'DELETE' });
       loadStudentAnalytics();
     } catch (e) {
       console.error(e);

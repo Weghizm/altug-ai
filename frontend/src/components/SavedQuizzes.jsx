@@ -1,5 +1,6 @@
 import React from 'react';
 import { FileText, Play, Download, Trash2, Calendar, Award, Layers } from 'lucide-react';
+import { downloadAuthorizedPdf } from '../api';
 
 export default function SavedQuizzes({ quizzes, onPlayQuiz, onDeleteQuiz }) {
   if (!quizzes || quizzes.length === 0) {
@@ -74,7 +75,7 @@ export default function SavedQuizzes({ quizzes, onPlayQuiz, onDeleteQuiz }) {
 
               <div className="pt-3 border-t border-slate-800/80 flex items-center justify-between gap-2">
                 <button
-                  onClick={() => window.open(`/api/export-pdf/${quiz.id}?include_answers=true`, '_blank')}
+                  onClick={() => downloadAuthorizedPdf(`/api/export-pdf/${quiz.id}?include_answers=true`, `test_${quiz.id}.pdf`)}
                   className="flex items-center space-x-1 px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 hover:border-slate-700 text-slate-300 text-xs font-medium"
                 >
                   <Download className="w-3.5 h-3.5 text-blue-400" />

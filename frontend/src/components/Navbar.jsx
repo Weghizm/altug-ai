@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { BookOpen, FileText, Settings, Sparkles, MessageSquare, Stethoscope, Smartphone, Award } from 'lucide-react';
+import { BookOpen, FileText, Settings, Sparkles, MessageSquare, Stethoscope, Smartphone, Award, LogOut, User } from 'lucide-react';
 import { translations } from '../i18n';
 
-export default function Navbar({ activeTab, setActiveTab, hasApiKey, onOpenSettings, lang = 'tr', setLang }) {
+export default function Navbar({ activeTab, setActiveTab, hasApiKey, onOpenSettings, lang = 'tr', setLang, currentUser, onLogout }) {
   const t = translations[lang] || translations.tr;
   const [deferredPrompt, setDeferredPrompt] = useState(null);
   const [showInstallBtn, setShowInstallBtn] = useState(false);
@@ -136,6 +136,22 @@ export default function Navbar({ activeTab, setActiveTab, hasApiKey, onOpenSetti
               <div className={`w-2 h-2 rounded-full ${hasApiKey ? 'bg-emerald-400 ring-2 ring-emerald-400/30' : 'bg-amber-400 ring-2 ring-amber-400/30'}`} />
               <Settings className="w-3.5 h-3.5 text-slate-400" />
             </button>
+
+            {currentUser && (
+              <div className="flex items-center space-x-1.5 pl-1">
+                <span className="hidden lg:inline-flex items-center space-x-1 px-2.5 py-1.5 rounded-xl bg-slate-800/80 border border-slate-700 text-xs text-slate-300">
+                  <User className="w-3.5 h-3.5 text-indigo-400" />
+                  <span>{currentUser.username}</span>
+                </span>
+                <button
+                  onClick={onLogout}
+                  title={lang === 'de' ? 'Abmelden' : 'Çıkış Yap'}
+                  className="p-1.5 rounded-xl bg-slate-800/70 border border-slate-700 hover:bg-rose-950/50 hover:border-rose-700/60 text-slate-300 hover:text-rose-300 transition-colors"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
           </div>
 
         </div>

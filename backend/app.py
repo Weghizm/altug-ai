@@ -2,21 +2,26 @@ import os
 import shutil
 import uuid
 import io
+import hmac
+import sqlite3
 from xml.sax.saxutils import escape
 from typing import List, Optional
 from pathlib import Path
 
-from fastapi import FastAPI, UploadFile, File, Form, HTTPException, Query, Response, Body
+from fastapi import FastAPI, UploadFile, File, Form, HTTPException, Query, Response, Body, Depends, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import JSONResponse, StreamingResponse, FileResponse
 from pydantic import BaseModel, Field
 
+from auth import (hash_password, verify_password, create_access_token, get_current_user,
+                  check_auth_rate_limit, reset_auth_rate_limit, DUMMY_PASSWORD_HASH)
 from db import (
     DATA_DIR,
+    create_user, get_user_with_password_by_username,
     save_document, get_documents, get_document_by_id, delete_document,
     save_quiz, get_quizzes, get_quiz_by_id, delete_quiz,
-    save_quiz_result, get_quiz_results, get_setting, set_setting,
+    save_quiz_result, get_quiz_results, get_user_setting, set_user_setting,
     save_chat_message, get_chat_history, clear_chat_history,
     save_case_evaluation, get_case_evaluations_history, get_student_learning_analytics,
     delete_case_evaluation, clear_case_evaluations_history,
@@ -114,21 +119,26 @@ class SubmitQuizRequest(BaseModel):
     time_spent_seconds: int = Field(ge=0)
     answers: List[dict] # [{"question_id": 1, "selected_option": 0, "is_correct": true}]
 
+class AuthRequest(BaseModel):
+    username: str = Field(max_length=64)
+    password: str = Field(max_length=128)
+    invite_code: Optional[str] = Field(default=None, max_length=256)
+
 class SettingsRequest(BaseModel):
     gemini_api_key: Optional[str] = None
     model_name: Optional[str] = None
     default_difficulty: Optional[str] = None
     default_question_count: Optional[int] = None
 
-def get_effective_api_key(explicit_key: Optional[str] = None) -> str:
+def get_effective_api_key(explicit_key: Optional[str] = None, user_id: Optional[str] = None) -> str:
     """
     API anahtarı öncelik sırası:
     1. İstekten açıkça gelen (explicit_key)
-    2. Ayarlar / Veritabanından gelen (kullanıcının arayüzden girdiği yeni anahtar)
-    3. Render.com / .env ortam değişkeni (os.environ['GEMINI_API_KEY'])
+    2. Kullanıcının kendi ayarlarından gelen (user_settings)
+    3. Sunucu ortam değişkeni (os.environ['GEMINI_API_KEY'])
     """
     key = ""
-    db_key = get_setting("gemini_api_key", "").strip()
+    db_key = get_user_setting(user_id, "gemini_api_key", "").strip() if user_id else ""
     env_key = (
         os.environ.get("GEMINI_API_KEY", "").strip()
         or os.environ.get("GROQ_API_KEY", "").strip()
@@ -138,16 +148,73 @@ def get_effective_api_key(explicit_key: Optional[str] = None) -> str:
         key = explicit_key.strip()
     elif db_key and len(db_key) > 10:
         key = db_key
-    elif env_key:
+    elif env_key and os.environ.get("ALTUG_ALLOW_SERVER_API_KEY", "").lower() == "true":
         key = env_key
     return key.strip().strip('"').strip("'")
 
-def get_effective_model_name(explicit_model: Optional[str] = None) -> str:
+def get_effective_model_name(explicit_model: Optional[str] = None, user_id: Optional[str] = None) -> str:
     """
     Model adı temizleme ve doğrulama.
     """
-    model = (explicit_model or get_setting("model_name") or "gemini-3.8-flash").replace("models/", "").strip()
+    stored = get_user_setting(user_id, "model_name") if user_id else None
+    model = (explicit_model or stored or "gemini-3.8-flash").replace("models/", "").strip()
     return model or "gemini-3.8-flash"
+
+def get_provider_api_key(explicit_key: Optional[str], provider: Optional[str], user_id: str) -> str:
+    if provider and provider.lower() != "gemini":
+        return (explicit_key or "").strip()
+    return get_effective_api_key(explicit_key, user_id=user_id)
+
+# ----------------- KİMLİK DOĞRULAMA (AUTH) -----------------
+
+@app.post("/api/auth/register")
+def register(req: AuthRequest, request: Request = None):
+    ip = request.client.host if request and request.client else "local"
+    check_auth_rate_limit("register-ip", ip, 30, 3600)
+    default_mode = "closed" if (os.environ.get("RENDER") or os.environ.get("ALTUG_ENV") == "production") else "open"
+    mode = os.environ.get("ALTUG_REGISTRATION_MODE", default_mode).lower()
+    if mode == "invite":
+        expected = os.environ.get("ALTUG_INVITE_CODE", "")
+        if not expected or not hmac.compare_digest(expected.encode(), (req.invite_code or "").encode()):
+            raise HTTPException(status_code=403, detail="Invalid invitation code.")
+    elif mode != "open":
+        raise HTTPException(status_code=403, detail="Registration is closed.")
+    username = req.username.strip()
+    if len(username) < 3 or len(username) > 64:
+        raise HTTPException(status_code=400, detail="Kullanıcı adı 3 ile 64 karakter arasında olmalıdır.")
+    if len(req.password) < 6:
+        raise HTTPException(status_code=400, detail="Şifre en az 6 karakter olmalıdır.")
+    if get_user_with_password_by_username(username):
+        raise HTTPException(status_code=409, detail="Bu kullanıcı adı zaten kayıtlı.")
+    try:
+        user = create_user(username=username, password_hash=hash_password(req.password))
+    except sqlite3.IntegrityError:
+        raise HTTPException(status_code=409, detail="Username already exists.")
+    token = create_access_token(user_id=user["id"], username=user["username"])
+    return {"success": True, "token": token, "user": user}
+
+@app.post("/api/auth/login")
+def login(req: AuthRequest, request: Request = None):
+    username = req.username.strip()
+    ip = request.client.host if request and request.client else "local"
+    check_auth_rate_limit("login-ip", ip, 60, 600)
+    check_auth_rate_limit("login-user", username.casefold(), 5, 600)
+    user_record = get_user_with_password_by_username(username)
+    valid_password = verify_password(req.password, user_record["password_hash"] if user_record else DUMMY_PASSWORD_HASH)
+    if not user_record or not valid_password:
+        raise HTTPException(status_code=401, detail="Kullanıcı adı veya şifre hatalı.")
+    reset_auth_rate_limit("login-user", username.casefold())
+    user = {
+        "id": user_record["id"],
+        "username": user_record["username"],
+        "created_at": user_record["created_at"],
+    }
+    token = create_access_token(user_id=user["id"], username=user["username"])
+    return {"success": True, "token": token, "user": user}
+
+@app.get("/api/auth/me")
+def get_me(current_user: dict = Depends(get_current_user)):
+    return {"user": current_user}
 
 # ----------------- ENDPOINT'LER -----------------
 
@@ -156,7 +223,7 @@ def health_check():
     return {"status": "ok", "message": "PDF Quiz API çalışıyor."}
 
 @app.post("/api/upload-pdf")
-async def upload_pdf(file: UploadFile = File(...)):
+async def upload_pdf(file: UploadFile = File(...), current_user: dict = Depends(get_current_user)):
     """
     Kullanıcının yüklediği PDF'i kaydeder, analiz eder ve konu başlıklarını çıkarır.
     """
@@ -164,9 +231,12 @@ async def upload_pdf(file: UploadFile = File(...)):
     if not filename.lower().endswith(".pdf"):
         raise HTTPException(status_code=400, detail="Lütfen geçerli bir PDF dosyası yükleyin.")
     
+    user_id = current_user["id"]
+    user_upload_dir = UPLOAD_DIR / user_id
+    user_upload_dir.mkdir(parents=True, exist_ok=True)
     doc_id = str(uuid.uuid4())
     safe_filename = f"{doc_id}.pdf"
-    filepath = str(UPLOAD_DIR / safe_filename)
+    filepath = str(user_upload_dir / safe_filename)
     
     created = False
     try:
@@ -194,7 +264,8 @@ async def upload_pdf(file: UploadFile = File(...)):
             filepath=filepath,
             file_size=file_size,
             page_count=page_count,
-            topics=topics
+            topics=topics,
+            user_id=user_id,
         )
         saved_doc["kp_analysis"] = structure.get("kp_analysis")
         
@@ -213,30 +284,32 @@ async def upload_pdf(file: UploadFile = File(...)):
         raise HTTPException(status_code=400, detail="PDF dosyası işlenemedi.") from None
 
 @app.get("/api/documents")
-def list_documents():
-    docs = get_documents()
+def list_documents(current_user: dict = Depends(get_current_user)):
+    docs = get_documents(user_id=current_user["id"])
     for d in docs:
         d["kp_analysis"] = analyze_kp_alignment(d.get("topics") or [])
     return {"documents": docs}
 
 @app.get("/api/documents/{doc_id}")
-def get_document(doc_id: str):
-    doc = get_document_by_id(doc_id)
+def get_document(doc_id: str, current_user: dict = Depends(get_current_user)):
+    doc = get_document_by_id(doc_id, user_id=current_user["id"])
     if not doc:
         raise HTTPException(status_code=404, detail="Belge bulunamadı.")
     return doc
 
 @app.delete("/api/documents/{doc_id}")
-def remove_document(doc_id: str):
-    delete_document(doc_id)
+def remove_document(doc_id: str, current_user: dict = Depends(get_current_user)):
+    if not delete_document(doc_id, user_id=current_user["id"]):
+        raise HTTPException(status_code=404, detail="Belge bulunamadı.")
     return {"success": True, "message": "Belge silindi."}
 
 @app.post("/api/generate-quiz")
-async def generate_quiz_endpoint(req: GenerateQuizRequest):
+async def generate_quiz_endpoint(req: GenerateQuizRequest, current_user: dict = Depends(get_current_user)):
     """
     Seçilen konulardan metin derler ve Gemini AI ile test soruları üretir.
     """
-    doc = get_document_by_id(req.doc_id)
+    user_id = current_user["id"]
+    doc = get_document_by_id(req.doc_id, user_id=user_id)
     if not doc:
         raise HTTPException(status_code=404, detail="İlgili belge bulunamadı.")
     
@@ -272,8 +345,8 @@ async def generate_quiz_endpoint(req: GenerateQuizRequest):
     full_context = "\n\n".join(content_chunks)
     
     # API Anahtarını kontrol et (istekten, veritabanından veya env'den)
-    api_key = get_effective_api_key(req.api_key)
-    model_name = get_effective_model_name(req.model_name)
+    api_key = get_effective_api_key(req.api_key, user_id=user_id)
+    model_name = get_effective_model_name(req.model_name, user_id=user_id)
     
     quiz_data = None
     question_type = req.question_type or "mcq"
@@ -293,7 +366,7 @@ async def generate_quiz_endpoint(req: GenerateQuizRequest):
             quiz_data = await call_gemini_api(prompt, api_key.strip(), model_name=model_name)
         except Exception as e:
             # API hatası olursa kullanıcıya açıkça bildir veya yedek soruya geç
-            raise HTTPException(status_code=500, detail=f"Soru üretimi sırasında yapay zeka hatası: {str(e)}")
+            raise HTTPException(status_code=500, detail=f"Soru üretimi sırasında yapay zeka hatası: Provider request failed.")
     else:
         # API anahtarı yoksa test amaçlı zengin şablon sorular üret
         quiz_data = generate_mock_quiz(
@@ -332,7 +405,8 @@ async def generate_quiz_endpoint(req: GenerateQuizRequest):
         topics=[t["title"] for t in selected_topics] if selected_topics else [combined_title],
         difficulty=req.difficulty,
         question_count=len(questions),
-        questions=questions
+        questions=questions,
+        user_id=user_id,
     )
     
     return {
@@ -342,27 +416,29 @@ async def generate_quiz_endpoint(req: GenerateQuizRequest):
     }
 
 @app.get("/api/quizzes")
-def list_quizzes():
-    return {"quizzes": get_quizzes()}
+def list_quizzes(current_user: dict = Depends(get_current_user)):
+    return {"quizzes": get_quizzes(user_id=current_user["id"])}
 
 @app.get("/api/quizzes/{quiz_id}")
-def get_quiz(quiz_id: str):
-    quiz = get_quiz_by_id(quiz_id)
+def get_quiz(quiz_id: str, current_user: dict = Depends(get_current_user)):
+    quiz = get_quiz_by_id(quiz_id, user_id=current_user["id"])
     if not quiz:
         raise HTTPException(status_code=404, detail="Test bulunamadı.")
     return quiz
 
 @app.delete("/api/quizzes/{quiz_id}")
-def remove_quiz(quiz_id: str):
-    delete_quiz(quiz_id)
+def remove_quiz(quiz_id: str, current_user: dict = Depends(get_current_user)):
+    if not delete_quiz(quiz_id, user_id=current_user["id"]):
+        raise HTTPException(status_code=404, detail="Test bulunamadı.")
     return {"success": True, "message": "Test silindi."}
 
 @app.post("/api/submit-quiz")
-def submit_quiz(req: SubmitQuizRequest):
+def submit_quiz(req: SubmitQuizRequest, current_user: dict = Depends(get_current_user)):
     """
     Sınav sonucunu hesaplar ve kaydeder.
     """
-    quiz = get_quiz_by_id(req.quiz_id)
+    user_id = current_user["id"]
+    quiz = get_quiz_by_id(req.quiz_id, user_id=user_id)
     if not quiz:
         raise HTTPException(status_code=404, detail="Test bulunamadı.")
     
@@ -413,7 +489,8 @@ def submit_quiz(req: SubmitQuizRequest):
         total_questions=total,
         percentage=percentage,
         time_spent=req.time_spent_seconds,
-        answers=detailed_answers
+        answers=detailed_answers,
+        user_id=user_id,
     )
     
     return {
@@ -422,47 +499,49 @@ def submit_quiz(req: SubmitQuizRequest):
     }
 
 @app.get("/api/results")
-def list_results():
-    return {"results": get_quiz_results()}
+def list_results(current_user: dict = Depends(get_current_user)):
+    return {"results": get_quiz_results(user_id=current_user["id"])}
 
 @app.get("/api/settings")
-def get_app_settings():
-    raw_key = get_effective_api_key()
+def get_app_settings(current_user: dict = Depends(get_current_user)):
+    user_id = current_user["id"]
+    raw_key = get_user_setting(user_id, "gemini_api_key", "") or ""
     masked_key = ""
     if raw_key and len(raw_key) > 8:
         masked_key = raw_key[:4] + "..." + raw_key[-4:]
     elif raw_key:
         masked_key = "********"
         
-    stored_model = get_effective_model_name()
+    stored_model = get_effective_model_name(user_id=user_id)
         
     return {
         "has_api_key": bool(raw_key),
         "masked_api_key": masked_key,
         "model_name": stored_model,
-        "default_difficulty": get_setting("default_difficulty", "Orta"),
-        "default_question_count": int(get_setting("default_question_count", 5))
+        "default_difficulty": get_user_setting(user_id, "default_difficulty", "Orta"),
+        "default_question_count": int(get_user_setting(user_id, "default_question_count", 5))
     }
 
 @app.post("/api/settings")
-def save_app_settings(req: SettingsRequest):
+def save_app_settings(req: SettingsRequest, current_user: dict = Depends(get_current_user)):
+    user_id = current_user["id"]
     if req.gemini_api_key is not None and req.gemini_api_key.strip():
-        set_setting("gemini_api_key", req.gemini_api_key.strip())
+        set_user_setting(user_id, "gemini_api_key", req.gemini_api_key.strip())
     if req.model_name:
-        set_setting("model_name", req.model_name)
+        set_user_setting(user_id, "model_name", req.model_name)
     if req.default_difficulty:
-        set_setting("default_difficulty", req.default_difficulty)
+        set_user_setting(user_id, "default_difficulty", req.default_difficulty)
     if req.default_question_count:
-        set_setting("default_question_count", str(req.default_question_count))
+        set_user_setting(user_id, "default_question_count", str(req.default_question_count))
         
     return {"success": True, "message": "Ayarlar başarıyla kaydedildi."}
 
 @app.get("/api/export-pdf/{quiz_id}")
-def export_quiz_pdf(quiz_id: str, include_answers: bool = Query(True)):
+def export_quiz_pdf(quiz_id: str, include_answers: bool = Query(True), current_user: dict = Depends(get_current_user)):
     """
     Testi yazdırılabilir standart bir PDF kitapçığı olarak derler.
     """
-    quiz = get_quiz_by_id(quiz_id)
+    quiz = get_quiz_by_id(quiz_id, user_id=current_user["id"])
     if not quiz:
         raise HTTPException(status_code=404, detail="Test bulunamadı.")
         
@@ -575,15 +654,16 @@ def export_quiz_pdf(quiz_id: str, include_answers: bool = Query(True)):
             headers={"Content-Disposition": f"attachment; filename={filename}"}
         )
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"PDF oluşturulamadı: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"PDF oluşturulamadı: Provider request failed.")
 
 # ----------------- CHAT & SOHBET ASİSTANI ENDPOINTLERİ -----------------
 
 @app.post("/api/chat")
-async def chat_endpoint(req: ChatMessageRequest):
+async def chat_endpoint(req: ChatMessageRequest, current_user: dict = Depends(get_current_user)):
     """
     Kullanıcı mesajını alır, PDF bağlamını hazırlar ve Gemini 3.6 ile yanıt üretir.
     """
+    user_id = current_user["id"]
     user_msg = req.message.strip()
     if not user_msg:
         raise HTTPException(status_code=400, detail="Mesaj boş olamaz.")
@@ -603,18 +683,19 @@ async def chat_endpoint(req: ChatMessageRequest):
         role="user",
         content=user_msg,
         doc_id=req.doc_id,
-        image_data=stored_image_data
+        image_data=stored_image_data,
+        user_id=user_id,
     )
     
     # 2. Önceki sohbet geçmişini çek (son 8 mesaj)
-    history = get_chat_history(session_id=session_id, limit=8)
+    history = get_chat_history(user_id=user_id, session_id=session_id, limit=8)
     
     # 3. PDF ve Sınav bağlamını hazırla
-    context_text = prepare_chat_context(doc_id=req.doc_id, user_message=user_msg)
+    context_text = prepare_chat_context(doc_id=req.doc_id, user_message=user_msg, user_id=user_id)
     
     # 4. API Anahtarı ve Model belirleme
-    api_key = get_effective_api_key()
-    model_name = get_effective_model_name()
+    api_key = get_effective_api_key(user_id=user_id)
+    model_name = get_effective_model_name(user_id=user_id)
     
     assistant_response = ""
     if api_key and len(api_key.strip()) > 10:
@@ -629,7 +710,7 @@ async def chat_endpoint(req: ChatMessageRequest):
                 images=req.images
             )
         except Exception as e:
-            assistant_response = f"⚠️ Görsel ve sohbet analizi sırasında bir sorun oluştu: {str(e)}"
+            assistant_response = f"⚠️ Görsel ve sohbet analizi sırasında bir sorun oluştu: Provider request failed."
     else:
         if req.image_base64:
             assistant_response = """### 📷 Tıbbi Görsel & Fotoğraf Analizi
@@ -650,7 +731,7 @@ async def chat_endpoint(req: ChatMessageRequest):
             assistant_response = generate_mock_chat_response(user_msg, doc_id=req.doc_id)
         
     # 5. Asistan yanıtını kaydet
-    saved_assistant_msg = save_chat_message(session_id=session_id, role="model", content=assistant_response, doc_id=req.doc_id)
+    saved_assistant_msg = save_chat_message(session_id=session_id, role="model", content=assistant_response, doc_id=req.doc_id, user_id=user_id)
     
     return {
         "success": True,
@@ -659,28 +740,29 @@ async def chat_endpoint(req: ChatMessageRequest):
     }
 
 @app.get("/api/chat/history")
-def get_chat_history_endpoint(session_id: str = Query("default"), limit: int = Query(50)):
-    return {"messages": get_chat_history(session_id=session_id, limit=limit)}
+def get_chat_history_endpoint(session_id: str = Query("default"), limit: int = Query(50), current_user: dict = Depends(get_current_user)):
+    return {"messages": get_chat_history(user_id=current_user["id"], session_id=session_id, limit=limit)}
 
 @app.delete("/api/chat/history")
-def clear_chat_history_endpoint(session_id: str = Query("default")):
-    clear_chat_history(session_id=session_id)
+def clear_chat_history_endpoint(session_id: str = Query("default"), current_user: dict = Depends(get_current_user)):
+    clear_chat_history(user_id=current_user["id"], session_id=session_id)
     return {"success": True, "message": "Sohbet geçmişi temizlendi."}
 
 # ----------------- ANAMNEZ & KLASİK SORU ÇÖZÜCÜ ENDPOINTLERİ -----------------
 
 @app.post("/api/solve-anamnesis")
-async def solve_anamnesis_endpoint(req: AnamnesisSolveRequest):
+async def solve_anamnesis_endpoint(req: AnamnesisSolveRequest, current_user: dict = Depends(get_current_user)):
     """
     Anamnez fotoğrafını veya metnini TR/DE dillerinde çözer ve gerekçelendirir.
     """
-    api_key = get_effective_api_key()
-    model_name = get_effective_model_name()
+    user_id = current_user["id"]
+    api_key = get_effective_api_key(user_id=user_id)
+    model_name = get_effective_model_name(user_id=user_id)
     language = req.language or "tr"
     
     extra_context = ""
     if req.doc_id and req.doc_id != "all":
-        doc = get_document_by_id(req.doc_id)
+        doc = get_document_by_id(req.doc_id, user_id=user_id)
         if doc:
             extra_context = get_topic_content(doc["filepath"], 1, min(10, doc["page_count"]), max_chars=8000)
             
@@ -701,18 +783,19 @@ async def solve_anamnesis_endpoint(req: AnamnesisSolveRequest):
             )
             return {"success": True, "analysis": result, "is_mock": False}
         except Exception as e:
-            raise HTTPException(status_code=500, detail=f"Anamnez çözümü sırasında hata oluştu: {str(e)}")
+            raise HTTPException(status_code=500, detail=f"Anamnez çözümü sırasında hata oluştu: Provider request failed.")
     else:
         mock_res = generate_mock_anamnesis_solution(language=language)
         return {"success": True, "analysis": mock_res, "is_mock": True}
 
 @app.post("/api/translate-analysis")
-async def translate_analysis_endpoint(req: TranslateAnalysisRequest):
+async def translate_analysis_endpoint(req: TranslateAnalysisRequest, current_user: dict = Depends(get_current_user)):
     """
     Mevcut vaka raporunu tek tıkla diğer dile (Almanca <-> Türkçe) çevirir.
     """
-    api_key = get_effective_api_key()
-    model_name = get_effective_model_name()
+    user_id = current_user["id"]
+    api_key = get_effective_api_key(user_id=user_id)
+    model_name = get_effective_model_name(user_id=user_id)
     if api_key and len(api_key.strip()) > 10:
         try:
             translated = await translate_anamnesis_analysis(
@@ -723,19 +806,20 @@ async def translate_analysis_endpoint(req: TranslateAnalysisRequest):
             )
             return {"success": True, "analysis": translated}
         except Exception as e:
-            raise HTTPException(status_code=500, detail=f"Çeviri hatası: {str(e)}")
+            raise HTTPException(status_code=500, detail=f"Çeviri hatası: Provider request failed.")
     else:
         return {"success": True, "analysis": generate_mock_anamnesis_solution(language=req.target_language)}
 
 # ----------------- 12 SORULUK VAKA OLUŞTURUCU & SINAV SİMÜLATÖRÜ -----------------
 
 @app.post("/api/generate-case-exam")
-async def generate_case_exam_endpoint(req: GenerateCaseExamRequest):
+async def generate_case_exam_endpoint(req: GenerateCaseExamRequest, current_user: dict = Depends(get_current_user)):
     """
     Yüklü PDF'lerden veya Web/Tıp Literatüründen 12 soruluk klinik vaka senaryosu üretir.
     """
-    api_key = get_effective_api_key()
-    model_name = get_effective_model_name()
+    user_id = current_user["id"]
+    api_key = get_effective_api_key(user_id=user_id)
+    model_name = get_effective_model_name(user_id=user_id)
     language = req.language or "tr"
     topic = req.topic or "Klinik Acil Vaka"
     source_type = req.source_type or "pdf"
@@ -761,7 +845,7 @@ async def generate_case_exam_endpoint(req: GenerateCaseExamRequest):
                     client_summaries_map[s["id"]] = s
 
         for d_id in selected_doc_ids:
-            doc = get_document_by_id(d_id)
+            doc = get_document_by_id(d_id, user_id=user_id)
             if not doc and d_id in client_summaries_map:
                 doc = client_summaries_map[d_id]
             if not doc:
@@ -824,20 +908,21 @@ async def generate_case_exam_endpoint(req: GenerateCaseExamRequest):
                     "success": True,
                     "case": mock_data,
                     "is_mock": True,
-                    "warning": f"Google Gemini API 429 (Kota Sınırı): {err_msg}"
+                    "warning": f"Google Gemini API 429 (Kota Sınırı): Provider request failed."
                 }
-            raise HTTPException(status_code=500, detail=f"Vaka üretimi sırasında hata: {err_msg}")
+            raise HTTPException(status_code=500, detail=f"Vaka üretimi sırasında hata: Provider request failed.")
     else:
         mock_data = generate_mock_12_case(topic=topic, language=language)
         return {"success": True, "case": mock_data, "is_mock": True, "warning": "API Anahtarı bulunamadı (Render Environment veya Ayarlar menüsünden GEMINI_API_KEY tanımlayınız)."}
 
 @app.post("/api/translate-case")
-async def translate_case_endpoint(req: TranslateCaseRequest):
+async def translate_case_endpoint(req: TranslateCaseRequest, current_user: dict = Depends(get_current_user)):
     """
     12 soruluk klinik vaka sınavını ve kitapçığını diğer dile (Almanca <-> Türkçe) çevirir ve senkronize eder.
     """
-    api_key = get_effective_api_key()
-    model_name = get_effective_model_name()
+    user_id = current_user["id"]
+    api_key = get_effective_api_key(user_id=user_id)
+    model_name = get_effective_model_name(user_id=user_id)
     target_lang = req.target_language or "tr"
     
     if api_key and len(api_key.strip()) > 10:
@@ -850,7 +935,7 @@ async def translate_case_endpoint(req: TranslateCaseRequest):
             )
             return {"success": True, "case": translated_case, "is_mock": False}
         except Exception as e:
-            raise HTTPException(status_code=500, detail=f"Vaka çeviri hatası: {str(e)}")
+            raise HTTPException(status_code=500, detail=f"Vaka çeviri hatası: Provider request failed.")
     else:
         # Mock çeviri fallback
         topic = req.case_data.get("title") or req.case_data.get("german", {}).get("title") or "Klinik Vaka"
@@ -858,17 +943,18 @@ async def translate_case_endpoint(req: TranslateCaseRequest):
         return {"success": True, "case": mock_case, "is_mock": True}
 
 @app.post("/api/evaluate-case-exam")
-async def evaluate_case_exam_endpoint(req: EvaluateCaseExamRequest):
+async def evaluate_case_exam_endpoint(req: EvaluateCaseExamRequest, current_user: dict = Depends(get_current_user)):
     """
     Kullanıcının 12 soruya verdiği yazılı veya el yazısı fotoğraflarındaki yanıtları
     Alman DGAI/ATA standartlarında puanlar, geçmiş vaka performansıyla kıyaslayarak sık tekrarlanan hataları ve gelişimi raporlar.
     """
-    api_key = get_effective_api_key()
-    model_name = get_effective_model_name()
+    user_id = current_user["id"]
+    api_key = get_effective_api_key(user_id=user_id)
+    model_name = get_effective_model_name(user_id=user_id)
     language = req.language or "tr"
     
     # Öğrencinin geçmiş 10 vaka performansını yükle
-    past_history = get_case_evaluations_history(limit=10)
+    past_history = get_case_evaluations_history(user_id=user_id, limit=10)
     
     if api_key and len(api_key.strip()) > 10:
         try:
@@ -900,7 +986,8 @@ async def evaluate_case_exam_endpoint(req: EvaluateCaseExamRequest):
                 evaluations=eval_data.get("evaluations", []),
                 strengths=eval_data.get("strengths", []),
                 weaknesses=eval_data.get("weaknesses", []),
-                recurring_mistakes=eval_data.get("recurring_mistakes", [])
+                recurring_mistakes=eval_data.get("recurring_mistakes", []),
+                user_id=user_id,
             )
             
             return {"success": True, "evaluation": eval_data, "eval_id": eval_id, "is_mock": False}
@@ -911,125 +998,38 @@ async def evaluate_case_exam_endpoint(req: EvaluateCaseExamRequest):
                     status_code=429,
                     detail="Google Gemini API kullanım kotanız (Free Tier İstek Limiti) anlık olarak doldu. Lütfen 25-30 saniye bekleyip tekrar 'Çözümü Gönder' butonuna basınız."
                 )
-            raise HTTPException(status_code=500, detail=f"Değerlendirme sırasında hata: {err_msg}")
+            raise HTTPException(status_code=500, detail=f"Değerlendirme sırasında hata: Provider request failed.")
 
     # Çevrimdışı / Mock Değerlendirme (API Anahtarı girilmediğinde)
-    is_de = language.lower() == "de"
-    active_case = req.case_data.get("german", req.case_data) if is_de else req.case_data.get("turkish", req.case_data)
-    if not active_case.get("questions"):
-        active_case = req.case_data.get("german") or req.case_data.get("turkish") or req.case_data
-
-    total = 0
-    evals = []
-    user_ans_dict = req.user_answers or {}
-    for q in active_case.get("questions", []):
-        qid = str(q["id"])
-        ans = user_ans_dict.get(qid, "").strip()
-        
-        if req.images:
-            # Fotoğraf yüklenmiş ama API anahtarı yoksa 0 ver ve uyar
-            score = 0
-            u_ans_text = "(Für die Bildanalyse ist ein gültiger Gemini-API-Schlüssel erforderlich)" if is_de else "(Fotoğraf analizi için Ayarlar menüsünden geçerli bir Gemini API Anahtarı girilmelidir)"
-            fb_text = "Im Offline-Modus ist kein medizinisches OCR möglich. Bitte API-Schlüssel eintragen." if is_de else "Çevrimdışı modda görsel medikal OCR yapılamaz. Lütfen API anahtarı ekleyiniz."
-            missing_text = "Keine Bildanalyse im Offline-Modus." if is_de else "Görsel analizi yapılamadı."
-        elif len(ans) > 25:
-            score = 8
-            u_ans_text = ans
-            fb_text = "Ihre klinische Herangehensweise entspricht den DGAI-Leitlinien." if is_de else "Klinik yaklaşımınız incelendi. Temel basamaklar DGAI standartlarında doğru yönde."
-            missing_text = "Medikamentendosierungen und DGAI-Abläufe noch präzisieren." if is_de else "İlaç dozları ve acil stabilizasyon sıralaması teyit edilmelidir."
-        elif len(ans) > 5:
-            score = 3
-            u_ans_text = ans
-            fb_text = "Antwort ist zu kurz und enthält wenig klinische Details." if is_de else "Yanıt çok kısa ve klinik detay içermiyor."
-            missing_text = "Mehr pharmakologische Details und Leitlinienprotokolle erforderlich." if is_de else "Daha fazla klinik detay ve kılavuz protokolü eklenmelidir."
-        else:
-            score = 0
-            u_ans_text = ans or ("(Vom Prüfling nicht beantwortet)" if is_de else "(Kullanıcı bu soruyu boş bıraktı)")
-            fb_text = "Keine gültige Antwort gegeben." if is_de else "Bu soruya geçerli bir yanıt verilmedi."
-            missing_text = "Frage wurde nicht beantwortet." if is_de else "Soru boş bırakıldı."
-
-        total += score
-        evals.append({
-            "question_id": q["id"],
-            "category": q.get("category", ""),
-            "question": q["question"],
-            "user_answer": u_ans_text,
-            "ideal_answer": q["ideal_answer"],
-            "score": score,
-            "max_points": 10,
-            "is_satisfactory": score >= 7,
-            "feedback": fb_text,
-            "missing_points": missing_text
-        })
-    
-    overall_fb = "Die Fallbearbeitung wurde ausgewertet. Vergleichen Sie Ihre Antworten mit den DGAI-Musterlösungen." if is_de else "Vaka çözümünüz değerlendirildi. İdeal hekim model cevapları ile karşılaştırabilirsiniz."
-    if req.images:
-        overall_fb = "⚠️ Für die automatische Handschrifterkennung (OCR) ist ein gültiger Gemini-API-Schlüssel in den Einstellungen erforderlich." if is_de else "⚠️ Fotoğraf/El yazısı medikal OCR analizi için Ayarlar menüsünden geçerli bir Gemini API Anahtarı girilmelidir."
-
-    mock_eval = {
-        "total_score": total,
-        "max_score": 120,
-        "percentage": int((total / 120) * 100),
-        "overall_feedback": overall_fb,
-        "progress_analysis": "Regelmäßige Bearbeitung von Fällen steigert die Prüfungskompetenz deutlich." if is_de else "Öğrenci gelişim takibi ve görsel analizi için API anahtarı ile değerlendirme yapılması önerilir.",
-        "recurring_mistakes": [],
-        "strengths": [],
-        "weaknesses": ["API-Schlüssel für Fotoanalyse hinterlegen" if is_de else "Fotoğraf analizi için Gemini API anahtarı tanımlanmalıdır"] if req.images else (["Antworten vervollständigen" if is_de else "Boş bırakılan veya yetersiz yanıtlar tamamlanmalıdır"]),
-        "evaluations": evals
-    }
-    
-    # Mock sonucu da kaydet
-    eval_id = str(uuid.uuid4())
-    case_title = req.case_data.get("title") or "Klinik Vaka Sınavı"
-    save_case_evaluation(
-        eval_id=eval_id,
-        case_id=req.case_data.get("case_id", str(uuid.uuid4())),
-        case_title=case_title,
-        source_type=req.case_data.get("source_type", "web"),
-        language=language,
-        score=total,
-        max_score=120,
-        percentage=int((total / 120) * 100),
-        overall_feedback=mock_eval["overall_feedback"],
-        evaluations=evals,
-        strengths=mock_eval["strengths"],
-        weaknesses=mock_eval["weaknesses"],
-        recurring_mistakes=mock_eval["recurring_mistakes"]
-    )
-    
-    return {
-        "success": True,
-        "evaluation": mock_eval,
-        "eval_id": eval_id,
-        "is_mock": True
-    }
+    raise HTTPException(status_code=503, detail="A valid AI provider key is required for case evaluation.")
 
 @app.get("/api/case-history")
-def get_case_history_endpoint(limit: int = 25):
+def get_case_history_endpoint(limit: int = 25, current_user: dict = Depends(get_current_user)):
     """Kullanıcının geçmiş vaka sınav sonuçlarını getirir."""
-    history = get_case_evaluations_history(limit=limit)
+    history = get_case_evaluations_history(user_id=current_user["id"], limit=limit)
     return {"success": True, "history": history}
 
 @app.get("/api/case-analytics")
-def get_case_analytics_endpoint():
+def get_case_analytics_endpoint(current_user: dict = Depends(get_current_user)):
     """Öğrencinin uzun vadeli gelişim analizini, trendini ve sık yapılan hatalarını getirir."""
-    analytics = get_student_learning_analytics()
+    analytics = get_student_learning_analytics(user_id=current_user["id"])
     return {"success": True, "analytics": analytics}
 
 @app.delete("/api/case-history/{eval_id}")
-def delete_case_history_endpoint(eval_id: str):
+def delete_case_history_endpoint(eval_id: str, current_user: dict = Depends(get_current_user)):
     """Belirli bir vaka sınav sonucunu siler."""
-    delete_case_evaluation(eval_id)
+    if not delete_case_evaluation(eval_id, user_id=current_user["id"]):
+        raise HTTPException(status_code=404, detail="Kayıt bulunamadı.")
     return {"success": True, "message": "Kayıt silindi."}
 
 @app.delete("/api/case-history")
-def clear_case_history_endpoint():
+def clear_case_history_endpoint(current_user: dict = Depends(get_current_user)):
     """Tüm vaka geçmişini temizler."""
-    clear_case_evaluations_history()
+    clear_case_evaluations_history(user_id=current_user["id"])
     return {"success": True, "message": "Tüm vaka geçmişi temizlendi."}
 
 @app.post("/api/export-case-pdf")
-async def export_case_pdf_endpoint(req: dict = Body(...)):
+async def export_case_pdf_endpoint(req: dict = Body(...), current_user: dict = Depends(get_current_user)):
     """
     12 soruluk iki dilli klinik vaka için 4 sayfalık A4 PDF oluşturup doğrudan indirilebilir dosya döner.
     """
@@ -1047,7 +1047,7 @@ async def export_case_pdf_endpoint(req: dict = Body(...)):
             }
         )
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"PDF oluşturma hatası: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"PDF oluşturma hatası: Provider request failed.")
 
 # ----------------- RP STUTTGART ATA KENNTNISPRÜFUNG ENDPOINTLERİ -----------------
 
@@ -1095,19 +1095,21 @@ class KpTranslateRequest(BaseModel):
     model_name: Optional[str] = None
 
 @app.get("/api/kp/curriculum")
-def get_kp_curriculum_endpoint():
+def get_kp_curriculum_endpoint(current_user: dict = Depends(get_current_user)):
     """RP Stuttgart Defizitbescheid müfredatı, sınav tarihleri ve ilerleme durumunu döner."""
+    user_id = current_user["id"]
     return {
         "success": True,
         "curriculum": get_curriculum_payload(),
-        "progress": get_kp_progress(),
-        "attempts": get_kp_attempts(limit=25),
+        "progress": get_kp_progress(user_id=user_id),
+        "attempts": get_kp_attempts(user_id=user_id, limit=25),
     }
 
 @app.post("/api/kp/oral/generate")
-async def generate_kp_oral_endpoint(req: KpOralGenerateRequest):
-    api_key = get_effective_api_key(req.api_key)
-    model_name = req.model_name or get_effective_model_name()
+async def generate_kp_oral_endpoint(req: KpOralGenerateRequest, current_user: dict = Depends(get_current_user)):
+    user_id = current_user["id"]
+    api_key = get_provider_api_key(req.api_key, req.provider, user_id)
+    model_name = req.model_name or get_effective_model_name(user_id=user_id)
     case_data = await generate_oral_case(
         focus_kb=req.focus_kb,
         custom_topic=req.custom_topic or "",
@@ -1116,13 +1118,15 @@ async def generate_kp_oral_endpoint(req: KpOralGenerateRequest):
         api_key=api_key,
         model_name=model_name,
         provider=req.provider,
+        user_id=user_id,
     )
     return {"success": True, "case": case_data}
 
 @app.post("/api/kp/oral/evaluate")
-async def evaluate_kp_oral_endpoint(req: KpOralEvaluateRequest):
-    api_key = get_effective_api_key(req.api_key)
-    model_name = req.model_name or get_effective_model_name()
+async def evaluate_kp_oral_endpoint(req: KpOralEvaluateRequest, current_user: dict = Depends(get_current_user)):
+    user_id = current_user["id"]
+    api_key = get_provider_api_key(req.api_key, req.provider, user_id)
+    model_name = req.model_name or get_effective_model_name(user_id=user_id)
     evaluation = await evaluate_oral_exam(
         case_data=req.case_data,
         user_answers=req.user_answers,
@@ -1140,13 +1144,15 @@ async def evaluate_kp_oral_endpoint(req: KpOralEvaluateRequest):
         grade=evaluation.get("overall_grade", 4.0),
         passed=evaluation.get("passed", False),
         details=evaluation,
+        user_id=user_id,
     )
     return {"success": True, "evaluation": evaluation, "attempt": saved}
 
 @app.post("/api/kp/practical/generate")
-async def generate_kp_practical_endpoint(req: KpPracticalGenerateRequest):
-    api_key = get_effective_api_key(req.api_key)
-    model_name = req.model_name or get_effective_model_name()
+async def generate_kp_practical_endpoint(req: KpPracticalGenerateRequest, current_user: dict = Depends(get_current_user)):
+    user_id = current_user["id"]
+    api_key = get_provider_api_key(req.api_key, req.provider, user_id)
+    model_name = req.model_name or get_effective_model_name(user_id=user_id)
     scenario = await generate_practical_scenario(
         domain_id=req.domain_id,
         urgency=req.urgency or "elective",
@@ -1156,13 +1162,15 @@ async def generate_kp_practical_endpoint(req: KpPracticalGenerateRequest):
         api_key=api_key,
         model_name=model_name,
         provider=req.provider,
+        user_id=user_id,
     )
     return {"success": True, "scenario": scenario}
 
 @app.post("/api/kp/practical/evaluate")
-async def evaluate_kp_practical_endpoint(req: KpPracticalEvaluateRequest):
-    api_key = get_effective_api_key(req.api_key)
-    model_name = req.model_name or get_effective_model_name()
+async def evaluate_kp_practical_endpoint(req: KpPracticalEvaluateRequest, current_user: dict = Depends(get_current_user)):
+    user_id = current_user["id"]
+    api_key = get_provider_api_key(req.api_key, req.provider, user_id)
+    model_name = req.model_name or get_effective_model_name(user_id=user_id)
     evaluation = await evaluate_practical_exam(
         scenario_data=req.scenario_data,
         user_actions=req.user_actions,
@@ -1179,13 +1187,15 @@ async def evaluate_kp_practical_endpoint(req: KpPracticalEvaluateRequest):
         grade=evaluation.get("overall_grade", 4.0),
         passed=evaluation.get("passed", False),
         details=evaluation,
+        user_id=user_id,
     )
     return {"success": True, "evaluation": evaluation, "attempt": saved}
 
 @app.post("/api/kp/oral/translate")
-async def translate_kp_oral_endpoint(req: KpTranslateRequest):
-    api_key = get_effective_api_key(req.api_key)
-    model_name = req.model_name or get_effective_model_name()
+async def translate_kp_oral_endpoint(req: KpTranslateRequest, current_user: dict = Depends(get_current_user)):
+    user_id = current_user["id"]
+    api_key = get_provider_api_key(req.api_key, req.provider, user_id)
+    model_name = req.model_name or get_effective_model_name(user_id=user_id)
     translated = await translate_oral_case(
         case_data=req.data,
         target_language=req.target_language,
@@ -1196,9 +1206,10 @@ async def translate_kp_oral_endpoint(req: KpTranslateRequest):
     return {"success": True, "case": translated}
 
 @app.post("/api/kp/practical/translate")
-async def translate_kp_practical_endpoint(req: KpTranslateRequest):
-    api_key = get_effective_api_key(req.api_key)
-    model_name = req.model_name or get_effective_model_name()
+async def translate_kp_practical_endpoint(req: KpTranslateRequest, current_user: dict = Depends(get_current_user)):
+    user_id = current_user["id"]
+    api_key = get_provider_api_key(req.api_key, req.provider, user_id)
+    model_name = req.model_name or get_effective_model_name(user_id=user_id)
     translated = await translate_practical_scenario(
         scenario_data=req.data,
         target_language=req.target_language,
@@ -1209,8 +1220,9 @@ async def translate_kp_practical_endpoint(req: KpTranslateRequest):
     return {"success": True, "scenario": translated}
 
 @app.delete("/api/kp/attempts/{attempt_id}")
-def delete_kp_attempt_endpoint(attempt_id: str):
-    delete_kp_attempt(attempt_id)
+def delete_kp_attempt_endpoint(attempt_id: str, current_user: dict = Depends(get_current_user)):
+    if not delete_kp_attempt(attempt_id, user_id=current_user["id"]):
+        raise HTTPException(status_code=404, detail="Kayıt bulunamadı.")
     return {"success": True}
 
 FRONTEND_DIST = Path(__file__).resolve().parent.parent / "frontend" / "dist"

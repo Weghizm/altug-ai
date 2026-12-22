@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Send, Bot, User, Trash2, Sparkles, Copy, Check, BookOpen, Layers, Zap, FileText, AlertCircle, Loader2, Image as ImageIcon, X, Camera, Eye, Plus, Images } from 'lucide-react';
+import { apiFetch } from '../api';
 
 export default function AiChat({ documents, selectedDocId, onSelectDoc }) {
   const [messages, setMessages] = useState([]);
@@ -25,7 +26,7 @@ export default function AiChat({ documents, selectedDocId, onSelectDoc }) {
 
   const fetchChatHistory = async () => {
     try {
-      const res = await fetch('/api/chat/history?session_id=default');
+      const res = await apiFetch('/api/chat/history?session_id=default');
       const data = await res.json();
       setMessages(data.messages || []);
     } catch (err) {
@@ -97,7 +98,7 @@ export default function AiChat({ documents, selectedDocId, onSelectDoc }) {
     setIsLoading(true);
 
     try {
-      const res = await fetch('/api/chat', {
+      const res = await apiFetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -140,7 +141,7 @@ export default function AiChat({ documents, selectedDocId, onSelectDoc }) {
   const handleClearHistory = async () => {
     if (!window.confirm('Sohbet geçmişini temizlemek istediğinize emin misiniz?')) return;
     try {
-      await fetch('/api/chat/history?session_id=default', { method: 'DELETE' });
+      await apiFetch('/api/chat/history?session_id=default', { method: 'DELETE' });
       setMessages([]);
       fetchChatHistory();
     } catch (err) {

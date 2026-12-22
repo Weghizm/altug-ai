@@ -20,7 +20,7 @@ Temel Görevlerin:
 5. **Format:** Yanıtlarını daima şık, okunaklı Markdown biçimlendirmesi (kalın vurgular, maddeler, karşılaştırma tabloları, `💡 Klinik İpucu` veya `⚠️ Dikkat Edilmesi Gerekenler` kutucukları) ile ver.
 """
 
-def prepare_chat_context(doc_id: Optional[str] = None, user_message: str = "") -> str:
+def prepare_chat_context(doc_id: Optional[str] = None, user_message: str = "", user_id: str = "") -> str:
     """
     Kullanıcının sorusuna göre ilgili PDF metinlerini ve varsa geçmiş sınav verilerini derler.
     """
@@ -28,7 +28,7 @@ def prepare_chat_context(doc_id: Optional[str] = None, user_message: str = "") -
     
     # 1. Belge İçerikleri
     if doc_id and doc_id != "all":
-        doc = get_document_by_id(doc_id)
+        doc = get_document_by_id(doc_id, user_id)
         if doc:
             context_parts.append(f"=== AKTİF SEÇİLİ PDF: {doc['filename']} ({doc['page_count']} Sayfa) ===")
             topics_summary = "\n".join([f"- {t['title']} (Sayfa {t['start_page']}-{t['end_page']})" for t in doc.get("topics", [])[:15]])
@@ -39,7 +39,7 @@ def prepare_chat_context(doc_id: Optional[str] = None, user_message: str = "") -
             context_parts.append(f"Belge Metin İçeriği (Örnek Bölümler):\n{sample_content}")
     else:
         # Tüm belgelerin özet başlıkları
-        all_docs = get_documents()
+        all_docs = get_documents(user_id)
         if all_docs:
             context_parts.append("=== SİSTEMDE YÜKLÜ TÜM PDF BELGELERİ ===")
             for d in all_docs:
@@ -48,7 +48,7 @@ def prepare_chat_context(doc_id: Optional[str] = None, user_message: str = "") -
                 
     # 2. Eğer kullanıcı sınav performansı veya zayıf konuları soruyorsa sonuçları ekle
     if any(k in user_message.lower() for k in ["yanlış", "zayıf", "karne", "performans", "sonuç", "nerede hata", "tavsiye"]):
-        results = get_quiz_results()
+        results = get_quiz_results(user_id)
         if results:
             context_parts.append("\n=== KULLANICININ GEÇMİŞ SINAV PERFORMANSI ===")
             for r in results[:5]:
@@ -75,8 +75,8 @@ async def call_gemini_chat(
     """
     clean_model = (model_name or "gemini-3.6-flash").replace("models/", "").strip()
 
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{clean_model}:generateContent?key={api_key}"
-    headers = {"Content-Type": "application/json"}
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{clean_model}:generateContent"
+    headers = {"Content-Type": "application/json", "x-goog-api-key": api_key}
     
     # Gemini mesaj formatına dönüştür
     contents = []
@@ -137,7 +137,7 @@ async def call_gemini_chat(
         })
 
     clean_model = "gemini-3.5-flash-lite"
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{clean_model}:generateContent?key={api_key}"
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{clean_model}:generateContent"
     payload = {
         "contents": contents,
         "generationConfig": {

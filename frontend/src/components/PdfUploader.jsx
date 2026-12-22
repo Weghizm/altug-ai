@@ -1,5 +1,6 @@
 import React, { useState, useRef } from 'react';
 import { UploadCloud, FileText, Trash2, CheckCircle, AlertCircle, Loader2, Sparkles, BookOpen } from 'lucide-react';
+import { apiFetch } from '../api';
 
 export default function PdfUploader({ documents, selectedDocId, onSelectDoc, onUploadSuccess, onDeleteDoc }) {
   const [isDragging, setIsDragging] = useState(false);
@@ -45,7 +46,7 @@ export default function PdfUploader({ documents, selectedDocId, onSelectDoc, onU
     formData.append('file', file);
 
     try {
-      const res = await fetch('/api/upload-pdf', {
+      const res = await apiFetch('/api/upload-pdf', {
         method: 'POST',
         body: formData,
       });

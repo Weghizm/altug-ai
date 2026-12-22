@@ -12,6 +12,7 @@ jobs:
           python-version: '3.11'
       - run: python -m pip install -r backend/requirements.txt
       - run: python -B -m unittest discover -s tests -v
+      - run: python -B -m unittest discover -s backend -p test_auth_isolation.py -v
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
