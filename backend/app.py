@@ -133,7 +133,7 @@ def get_effective_model_name(explicit_model: Optional[str] = None) -> str:
     Model adı temizleme ve doğrulama.
     """
     model = (explicit_model or get_setting("model_name") or "gemini-3.8-flash").replace("models/", "").strip()
-    if model in ("gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.5-flash-lite", ""):
+    if model in ("gemini-3.8-pro", "gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.5-flash-lite", "gemini-2.0-flash", ""):
         return "gemini-3.8-flash"
     return model
 

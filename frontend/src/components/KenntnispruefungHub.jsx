@@ -52,9 +52,10 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
       { id: 'qwen/qwen2.5-72b-instruct', label: 'Qwen 2.5 72B Instruct' },
     ],
     gemini: [
-      { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash' },
-      { id: 'gemini-3.8-pro', label: 'Gemini 3.8 Pro' },
-      { id: 'gemini-3.8-flash-lite', label: 'Gemini 3.8 Flash Lite' },
+      { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash (Önerilen)' },
+      { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash Lite (Yüksek Kota)' },
+      { id: 'gemini-3.6-flash', label: 'Gemini 3.6 Flash' },
+      { id: 'gemini-helium', label: 'Gemini Helium' },
     ],
     groq: [
       { id: 'llama-3.3-70b-versatile', label: 'Llama 3.3 70B Versatile (Önerilen)' },
@@ -72,7 +73,10 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
   };
 
   const [v2Provider, setV2Provider] = useState(() => localStorage.getItem('altug_v2_provider') || 'groq');
-  const [v2Model, setV2Model] = useState(() => localStorage.getItem('altug_v2_model') || 'llama-3.3-70b-versatile');
+  const [v2Model, setV2Model] = useState(() => {
+    const saved = localStorage.getItem('altug_v2_model') || 'llama-3.3-70b-versatile';
+    return ['gemini-3.8-pro', 'gemini-2.5-flash', 'gemini-2.5-pro'].includes(saved) ? 'gemini-3.8-flash' : saved;
+  });
   const [v2ApiKey, setV2ApiKey] = useState(() => localStorage.getItem('altug_v2_api_key') || '');
   const [showAiPanel, setShowAiPanel] = useState(false);
 

@@ -125,8 +125,10 @@ async def _call_gemini_json(
         )
 
     clean_model = clean_model or "gemini-3.8-flash"
+    if clean_model in ("gemini-3.8-pro", "gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.0-flash"):
+        clean_model = "gemini-3.8-flash"
     candidate_models: List[str] = []
-    for m in [clean_model, "gemini-3.8-flash", "gemini-3.8-flash-lite", "gemini-3.8-pro", "gemini-2.5-flash"]:
+    for m in [clean_model, "gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-helium", "gemini-3-flash-preview"]:
         if m and m not in candidate_models:
             candidate_models.append(m)
 
@@ -143,7 +145,7 @@ async def _call_gemini_json(
         "x-goog-api-key": api_key.strip(),
     }
 
-    last_error = ""
+    errors: List[str] = []
     async with httpx.AsyncClient(timeout=90.0) as client:
         for model in candidate_models:
             url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
@@ -159,16 +161,16 @@ async def _call_gemini_json(
                             if raw.strip():
                                 return _extract_json(raw)
                     elif resp.status_code in (429, 503):
-                        last_error = f"HTTP {resp.status_code} ({model})"
+                        errors.append(f"{model}: HTTP {resp.status_code}")
                         await asyncio.sleep(1.5 * (attempt + 1))
                         continue
                     else:
-                        last_error = f"HTTP {resp.status_code}: {resp.text[:250]}"
+                        errors.append(f"{model}: HTTP {resp.status_code} {resp.text[:140]}")
                         break
                 except Exception as exc:
-                    last_error = str(exc)
+                    errors.append(f"{model}: {str(exc)[:100]}")
                     await asyncio.sleep(1.0)
-    raise RuntimeError(f"Gemini API hatası: {last_error}")
+    raise RuntimeError("Gemini API hatası: " + " | ".join(errors[-3:]))
 
 
 def _load_pdf_context(
