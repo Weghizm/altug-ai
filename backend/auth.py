@@ -154,7 +154,7 @@ def get_current_user(
             headers={"WWW-Authenticate": "Bearer"},
         )
     user = get_user_by_id(payload["sub"])
-    if not user:
+    if not user or user["status"] != "approved":
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Kullanıcı bulunamadı.",

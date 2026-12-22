@@ -1,0 +1,44 @@
+# Yönetici kurulumu
+
+## İlk yönetici
+
+Sunucuda güçlü, rastgele bir `ALTUG_ADMIN_BOOTSTRAP_TOKEN` ve seçtiğiniz
+`ALTUG_ADMIN_USERNAME` tanımlayın. Token en az 32 karakter olmalıdır.
+Kayıt ekranında bu kullanıcı adıyla kayıt olurken **İlk yönetici kurulumu**
+alanına tokenı girin. Kurulum yalnızca henüz yönetici yokken çalışır.
+Başarılı girişten sonra bootstrap tokenını sunucu ayarlarından kaldırın.
+Mevcut bir hesabı yönetici yapmak için sunucuda, uygulamanın aynı
+`ALTUG_DATA_DIR` dizinini kullanarak önce
+`python backend/promote_admin.py --username HESAP` ile önizleyin.
+Doğru hesabı doğruladıktan sonra `--apply` ekleyin.
+
+## Üyelik yönetimi
+
+Yönetici girişinde menüde Admin görünür. Üyeleri onaylayabilir, engelleyebilir,
+ücretsiz veya premium olarak işaretleyebilir ve süre/kullanım sınırı olan
+davetler oluşturup iptal edebilirsiniz. Davet kodu yalnızca oluşturulduğu
+anda gösterilir. Davetle kayıt olan kullanıcı yönetici onayından sonra giriş
+yapabilir. Engellenen hesabın mevcut oturumu da API erişimini kaybeder.
+
+Üretimde kayıt varsayılan olarak kapalıdır. Yönetici tarafından oluşturulan
+davetler bu modda çalışır. Yerel açık kayıt da yönetici onayı gerektirir.
+`ALTUG_REGISTRATION_MODE=open` herkese kayıt olanağı verir.
+Eski `invite` modu ve `ALTUG_INVITE_CODE` yapılandırması da desteklenir.
+
+Premium alanı yönetim amaçlı plan etiketidir. Ödeme, abonelik yenileme veya
+premium özellik kotası henüz uygulanmamıştır.
+
+## Dağıtım
+
+Kalıcı SQLite ve yüklemeler için `ALTUG_DATA_DIR` kalıcı diske işaret etmelidir.
+Kalıcı, güçlü `AUTH_SECRET` yapılandırın ve HTTPS kullanın. Birden fazla
+sunucu çalıştırılacaksa SQLite ve süreç içi hız sınırı yerine ortak veri ve
+hız sınırlama altyapısı gerekir. Yönetici işlemleri `admin_audit` tablosuna
+kaydedilir. Kullanıcıların parola veya sağlayıcı anahtarları panelde gösterilmez.
+
+## Test
+
+`python -m unittest discover -s tests -v` ve
+`python -m unittest discover -s backend -p test_auth_isolation.py -v`
+komutlarını bağımlılıklar kurulduktan sonra çalıştırın. Frontend için
+`npm ci` ve `npm run build` komutlarını frontend dizininde çalıştırın.

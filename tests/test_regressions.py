@@ -19,6 +19,7 @@ import app
 import auth
 import db
 import claim_legacy
+import admin_store
 import kp_simulator as kp
 from quiz_generator import generate_mock_quiz
 
@@ -50,12 +51,16 @@ class EvaluationTests(unittest.IsolatedAsyncioTestCase):
 class ApiTests(unittest.TestCase):
     def setUp(self):
         self.client = TestClient(app.app)
+        username = "test-" + uuid.uuid4().hex
         registration = self.client.post("/api/auth/register", json={
-            "username": "test-" + uuid.uuid4().hex, "password": "test-password-123"
+            "username": username, "password": "test-password-123"
         })
         self.assertEqual(registration.status_code, 200, registration.text)
-        self.user_id = registration.json()["user"]["id"]
-        self.client.headers["Authorization"] = "Bearer " + registration.json()["token"]
+        user = db.get_user_with_password_by_username(username)
+        self.user_id = user["id"]
+        admin_store.update_user("test", self.user_id, status="approved")
+        login = self.client.post("/api/auth/login", json={"username": username, "password": "test-password-123"})
+        self.client.headers["Authorization"] = "Bearer " + login.json()["token"]
 
     def test_mock_questions_have_unique_ids(self):
         for kind in ["classic", "mcq"]:
@@ -133,10 +138,14 @@ class ApiTests(unittest.TestCase):
 
     def test_http_account_isolation(self):
         other = TestClient(app.app)
+        username = "other-" + uuid.uuid4().hex
         registration = other.post("/api/auth/register", json={
-            "username": "other-" + uuid.uuid4().hex, "password": "other-password-123"})
+            "username": username, "password": "other-password-123"})
         self.assertEqual(registration.status_code, 200)
-        other.headers["Authorization"] = "Bearer " + registration.json()["token"]
+        user = db.get_user_with_password_by_username(username)
+        admin_store.update_user("test", user["id"], status="approved")
+        login = other.post("/api/auth/login", json={"username": username, "password": "other-password-123"})
+        other.headers["Authorization"] = "Bearer " + login.json()["token"]
         doc = fitz.open()
         doc.new_page().insert_text((50, 50), "Private source")
         pdf = doc.tobytes()
@@ -183,6 +192,38 @@ class ApiTests(unittest.TestCase):
         claim_legacy.claim_legacy(username, apply=True, include_settings=True)
         self.assertEqual(db.get_user_setting(self.user_id, "legacy-test"), "value")
         self.assertIsNotNone(db.get_document_by_id(legacy_id, self.user_id))
+
+    def test_admin_membership_and_invitation_lifecycle(self):
+        token = "test-bootstrap-" + uuid.uuid4().hex
+        admin_name = "admin-" + uuid.uuid4().hex
+        with patch.dict(os.environ, {"ALTUG_ADMIN_USERNAME": admin_name,
+                                     "ALTUG_ADMIN_BOOTSTRAP_TOKEN": token,
+                                     "ALTUG_REGISTRATION_MODE": "closed"}):
+            admin = TestClient(app.app)
+            setup = admin.post("/api/auth/register", json={
+                "username": admin_name, "password": "admin-password-123", "bootstrap_token": token})
+            self.assertEqual(setup.status_code, 200, setup.text)
+            admin.headers["Authorization"] = "Bearer " + setup.json()["token"]
+            self.assertEqual(self.client.get("/api/admin/overview").status_code, 403)
+            self.assertEqual(TestClient(app.app).get("/api/admin/overview").status_code, 401)
+            invitation = admin.post("/api/admin/invitations", json={"hours": 1, "max_uses": 1}).json()
+            name = "invited-" + uuid.uuid4().hex
+            payload = {"username": name, "password": "invited-password-123", "invite_code": invitation["code"]}
+            client = TestClient(app.app)
+            self.assertTrue(client.post("/api/auth/register", json=payload).json()["pending"])
+            payload["username"] = "reused-" + uuid.uuid4().hex
+            self.assertEqual(client.post("/api/auth/register", json=payload).status_code, 403)
+            credentials = {"username": name, "password": "invited-password-123"}
+            self.assertEqual(client.post("/api/auth/login", json=credentials).status_code, 403)
+            uid = db.get_user_with_password_by_username(name)["id"]
+            self.assertEqual(admin.patch("/api/admin/users/" + uid, json={"status": "approved", "plan": "premium"}).status_code, 200)
+            login = client.post("/api/auth/login", json=credentials).json()
+            client.headers["Authorization"] = "Bearer " + login["token"]
+            self.assertEqual(client.get("/api/auth/me").json()["user"]["plan"], "premium")
+            self.assertEqual(admin.patch("/api/admin/users/" + uid, json={"status": "blocked"}).status_code, 200)
+            self.assertEqual(client.get("/api/documents").status_code, 401)
+            self.assertEqual(admin.delete("/api/admin/invitations/" + invitation["id"]).status_code, 200)
+            self.assertEqual(admin.patch("/api/admin/users/" + setup.json()["user"]["id"], json={"status": "blocked"}).status_code, 403)
 
 
 if __name__ == "__main__":

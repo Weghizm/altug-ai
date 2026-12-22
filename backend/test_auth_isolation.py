@@ -75,8 +75,9 @@ class TestAuthAndUserIsolation(unittest.TestCase):
     def test_register_login_and_cross_user_isolation(self):
         reg_a = app_module.register(app_module.AuthRequest(username="alice", password="password123"))
         reg_b = app_module.register(app_module.AuthRequest(username="bob", password="password456"))
-        user_a = reg_a["user"]
-        user_b = reg_b["user"]
+        import admin_store
+        user_a = db.get_user_by_id(db.get_user_with_password_by_username("alice")["id"])
+        user_b = db.get_user_by_id(db.get_user_with_password_by_username("bob")["id"])
 
         # Duplicate username rejected
         with self.assertRaises(HTTPException) as dup_ctx:

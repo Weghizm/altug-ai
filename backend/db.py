@@ -153,6 +153,18 @@ def init_db():
     # Mevcut tablolara user_id sütununu güvenli şekilde ekle
     for tbl in ("documents", "quizzes", "quiz_results", "chat_messages", "case_evaluations", "kp_attempts"):
         _ensure_column(cursor, tbl, "user_id", "TEXT")
+    _ensure_column(cursor, "users", "role", "TEXT NOT NULL DEFAULT 'user'")
+    _ensure_column(cursor, "users", "status", "TEXT NOT NULL DEFAULT 'approved'")
+    _ensure_column(cursor, "users", "plan", "TEXT NOT NULL DEFAULT 'free'")
+    cursor.execute("""CREATE TABLE IF NOT EXISTS invitations (
+        id TEXT PRIMARY KEY, code_hash TEXT UNIQUE NOT NULL, created_by TEXT NOT NULL,
+        created_at TEXT NOT NULL, expires_at INTEGER NOT NULL, max_uses INTEGER NOT NULL,
+        uses INTEGER NOT NULL DEFAULT 0, revoked INTEGER NOT NULL DEFAULT 0
+    )""")
+    cursor.execute("""CREATE TABLE IF NOT EXISTS admin_audit (
+        id TEXT PRIMARY KEY, actor_id TEXT NOT NULL, action TEXT NOT NULL,
+        target_id TEXT, created_at TEXT NOT NULL
+    )""")
     
     conn.commit()
     conn.close()
@@ -187,7 +199,7 @@ def get_user_by_id(user_id: str) -> Optional[Dict[str, Any]]:
     conn = get_db_connection()
     cursor = conn.cursor()
     cursor.execute(
-        "SELECT id, username, created_at FROM users WHERE id = ?",
+        "SELECT id, username, created_at, role, status, plan FROM users WHERE id = ?",
         (user_id,),
     )
     r = cursor.fetchone()

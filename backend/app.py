@@ -4,8 +4,9 @@ import uuid
 import io
 import hmac
 import sqlite3
+import admin_store
 from xml.sax.saxutils import escape
-from typing import List, Optional
+from typing import List, Optional, Literal
 from pathlib import Path
 
 from fastapi import FastAPI, UploadFile, File, Form, HTTPException, Query, Response, Body, Depends, Request
@@ -18,7 +19,7 @@ from auth import (hash_password, verify_password, create_access_token, get_curre
                   check_auth_rate_limit, reset_auth_rate_limit, DUMMY_PASSWORD_HASH)
 from db import (
     DATA_DIR,
-    create_user, get_user_with_password_by_username,
+    create_user, get_user_with_password_by_username, get_user_by_id,
     save_document, get_documents, get_document_by_id, delete_document,
     save_quiz, get_quizzes, get_quiz_by_id, delete_quiz,
     save_quiz_result, get_quiz_results, get_user_setting, set_user_setting,
@@ -123,6 +124,7 @@ class AuthRequest(BaseModel):
     username: str = Field(max_length=64)
     password: str = Field(max_length=128)
     invite_code: Optional[str] = Field(default=None, max_length=256)
+    bootstrap_token: Optional[str] = Field(default=None, max_length=256)
 
 class SettingsRequest(BaseModel):
     gemini_api_key: Optional[str] = None
@@ -173,13 +175,23 @@ def register(req: AuthRequest, request: Request = None):
     check_auth_rate_limit("register-ip", ip, 30, 3600)
     default_mode = "closed" if (os.environ.get("RENDER") or os.environ.get("ALTUG_ENV") == "production") else "open"
     mode = os.environ.get("ALTUG_REGISTRATION_MODE", default_mode).lower()
-    if mode == "invite":
-        expected = os.environ.get("ALTUG_INVITE_CODE", "")
-        if not expected or not hmac.compare_digest(expected.encode(), (req.invite_code or "").encode()):
-            raise HTTPException(status_code=403, detail="Invalid invitation code.")
-    elif mode != "open":
-        raise HTTPException(status_code=403, detail="Registration is closed.")
     username = req.username.strip()
+    bootstrap = False
+    if req.bootstrap_token:
+        expected = os.environ.get("ALTUG_ADMIN_BOOTSTRAP_TOKEN", "")
+        admin_name = os.environ.get("ALTUG_ADMIN_USERNAME", "")
+        bootstrap = (len(expected) >= 32 and username == admin_name and
+                     hmac.compare_digest(expected.encode(), req.bootstrap_token.encode()))
+        if not bootstrap:
+            raise HTTPException(status_code=403, detail="Invalid administrator setup credentials.")
+    invitation = None
+    if not bootstrap:
+        supplied = req.invite_code or ""
+        shared = os.environ.get("ALTUG_INVITE_CODE", "") if mode == "invite" else ""
+        if supplied and not (shared and hmac.compare_digest(shared.encode(), supplied.encode())):
+            invitation = supplied
+        if mode != "open" and not supplied:
+            raise HTTPException(status_code=403, detail="Davet kodu gerekiyor.")
     if len(username) < 3 or len(username) > 64:
         raise HTTPException(status_code=400, detail="Kullanıcı adı 3 ile 64 karakter arasında olmalıdır.")
     if len(req.password) < 6:
@@ -187,9 +199,14 @@ def register(req: AuthRequest, request: Request = None):
     if get_user_with_password_by_username(username):
         raise HTTPException(status_code=409, detail="Bu kullanıcı adı zaten kayıtlı.")
     try:
-        user = create_user(username=username, password_hash=hash_password(req.password))
+        user = admin_store.register_account(username, hash_password(req.password), bootstrap, invitation)
+    except ValueError as exc:
+        raise HTTPException(status_code=409 if str(exc) in ("duplicate", "admin_exists") else 403,
+                            detail="Hesap oluşturulamadı. Davet veya yönetici kurulumunu kontrol edin.")
     except sqlite3.IntegrityError:
         raise HTTPException(status_code=409, detail="Username already exists.")
+    if user["status"] == "pending":
+        return {"success": True, "pending": True}
     token = create_access_token(user_id=user["id"], username=user["username"])
     return {"success": True, "token": token, "user": user}
 
@@ -204,17 +221,63 @@ def login(req: AuthRequest, request: Request = None):
     if not user_record or not valid_password:
         raise HTTPException(status_code=401, detail="Kullanıcı adı veya şifre hatalı.")
     reset_auth_rate_limit("login-user", username.casefold())
-    user = {
-        "id": user_record["id"],
-        "username": user_record["username"],
-        "created_at": user_record["created_at"],
-    }
+    user = get_user_by_id(user_record["id"])
+    if user["status"] != "approved":
+        raise HTTPException(status_code=403, detail="Üyelik onay bekliyor veya engellendi.")
     token = create_access_token(user_id=user["id"], username=user["username"])
     return {"success": True, "token": token, "user": user}
 
 @app.get("/api/auth/me")
 def get_me(current_user: dict = Depends(get_current_user)):
     return {"user": current_user}
+
+
+def require_admin(current_user: dict = Depends(get_current_user)):
+    if current_user["role"] != "admin":
+        raise HTTPException(status_code=403, detail="Yönetici yetkisi gerekiyor.")
+    return current_user
+
+
+class AdminUserUpdate(BaseModel):
+    status: Optional[Literal["pending", "approved", "blocked"]] = None
+    plan: Optional[Literal["free", "premium"]] = None
+
+
+class InvitationRequest(BaseModel):
+    hours: int = Field(default=24, ge=1, le=720)
+    max_uses: int = Field(default=1, ge=1, le=100)
+
+
+@app.get("/api/admin/overview")
+def admin_overview(admin: dict = Depends(require_admin)):
+    return {"stats": admin_store.stats(), "users": admin_store.list_users(),
+            "invitations": admin_store.list_invitations()}
+
+
+@app.patch("/api/admin/users/{user_id}")
+def admin_update_user(user_id: str, req: AdminUserUpdate, admin: dict = Depends(require_admin)):
+    if req.status is None and req.plan is None:
+        raise HTTPException(status_code=400, detail="Güncelleme gerekli.")
+    try:
+        admin_store.update_user(admin["id"], user_id, req.status, req.plan)
+    except ValueError as exc:
+        raise HTTPException(status_code=404 if str(exc) == "not_found" else 403,
+                            detail="Hesap bulunamadı veya korumalı.")
+    return {"success": True}
+
+
+@app.post("/api/admin/invitations")
+def admin_create_invitation(req: InvitationRequest, admin: dict = Depends(require_admin)):
+    return admin_store.create_invitation(admin["id"], req.hours, req.max_uses)
+
+
+@app.delete("/api/admin/invitations/{invitation_id}")
+def admin_revoke_invitation(invitation_id: str, admin: dict = Depends(require_admin)):
+    try:
+        admin_store.revoke_invitation(admin["id"], invitation_id)
+    except ValueError:
+        raise HTTPException(status_code=404, detail="Davet bulunamadı.")
+    return {"success": True}
 
 # ----------------- ENDPOINT'LER -----------------
 

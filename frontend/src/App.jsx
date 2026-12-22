@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import Navbar from './components/Navbar';
+import AdminPanel from './components/AdminPanel';
 import AuthScreen from './components/AuthScreen';
 import PdfUploader from './components/PdfUploader';
 import TopicSelector from './components/TopicSelector';
@@ -373,6 +374,7 @@ export default function App() {
         )}
 
         {/* 0. SEKME: RP STUTTGART ATA KENNTNISPRÜFUNG MERKEZİ */}
+        {activeTab === 'admin' && currentUser?.role === 'admin' && <AdminPanel />}
         {activeTab === 'kp' && (
           <KenntnispruefungHub
             lang={lang}

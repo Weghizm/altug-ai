@@ -7,12 +7,15 @@ export default function AuthScreen({ onAuthenticated }) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [inviteCode, setInviteCode] = useState('');
+  const [bootstrapToken, setBootstrapToken] = useState('');
+  const [notice, setNotice] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
+    setNotice('');
     setLoading(true);
 
     try {
@@ -20,11 +23,19 @@ export default function AuthScreen({ onAuthenticated }) {
       const res = await apiFetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username: username.trim(), password, ...(mode === 'register' && inviteCode ? { invite_code: inviteCode } : {}) }),
+        body: JSON.stringify({ username: username.trim(), password, ...(mode === 'register' && inviteCode ? { invite_code: inviteCode } : {}), ...(mode === 'register' && bootstrapToken ? { bootstrap_token: bootstrapToken } : {}) }),
       });
       const data = await res.json();
       if (!res.ok) {
         throw new Error(data.detail || 'İşlem başarısız.');
+      }
+      if (data.pending) {
+        setNotice('Hesabınız oluşturuldu. Yönetici onayından sonra giriş yapabilirsiniz.');
+        setMode('login');
+        setPassword('');
+        setInviteCode('');
+        setBootstrapToken('');
+        return;
       }
 
       setAuthToken(data.token);
@@ -71,6 +82,7 @@ export default function AuthScreen({ onAuthenticated }) {
           </button>
         </div>
 
+        {notice && <p className="mb-4 text-sm text-emerald-300">{notice}</p>}
         {error && (
           <div className="mb-4 p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-red-300 text-sm flex items-center gap-2">
             <AlertCircle className="w-4 h-4 shrink-0" />
@@ -122,6 +134,14 @@ export default function AuthScreen({ onAuthenticated }) {
                 className="mt-1.5 w-full p-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm text-white"
               />
             </label>
+          )}
+          {mode === 'register' && (
+            <details className="text-xs text-slate-400">
+              <summary>İlk yönetici kurulumu</summary>
+              <input type="password" autoComplete="off" placeholder="Yönetici kurulum anahtarı"
+                value={bootstrapToken} onChange={(e) => setBootstrapToken(e.target.value)}
+                className="mt-2 w-full p-2.5 bg-slate-950 border border-slate-800 rounded-xl" />
+            </details>
           )}
           <button
             type="submit"
