@@ -2,6 +2,7 @@ import os
 import shutil
 import uuid
 import io
+from xml.sax.saxutils import escape
 from typing import List, Optional
 from pathlib import Path
 
@@ -9,9 +10,10 @@ from fastapi import FastAPI, UploadFile, File, Form, HTTPException, Query, Respo
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import JSONResponse, StreamingResponse, FileResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from db import (
+    DATA_DIR,
     save_document, get_documents, get_document_by_id, delete_document,
     save_quiz, get_quizzes, get_quiz_by_id, delete_quiz,
     save_quiz_result, get_quiz_results, get_setting, set_setting,
@@ -27,21 +29,28 @@ from anamnesis_solver import solve_anamnesis_case, generate_mock_anamnesis_solut
 from case_simulator import generate_12_question_case, evaluate_user_case_answers, generate_mock_12_case, translate_case_exam
 from kp_curriculum import get_curriculum_payload
 from kp_simulator import (
+    EvaluationUnavailable,
     generate_oral_case, evaluate_oral_exam, translate_oral_case,
     generate_practical_scenario, evaluate_practical_exam, translate_practical_scenario
 )
 
 app = FastAPI(title="Altuğ AI - PDF Test & Chat & Anamnesis API", version="1.0.0")
 
+
+@app.exception_handler(EvaluationUnavailable)
+async def evaluation_unavailable_handler(request, exc):
+    return JSONResponse(status_code=503, content={"detail": str(exc)})
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
+    allow_origins=[origin.strip() for origin in os.environ.get(
+        "ALTUG_ALLOWED_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173"
+    ).split(",") if origin.strip()],
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 UPLOAD_DIR = DATA_DIR / "uploads"
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -92,24 +101,24 @@ class GenerateQuizRequest(BaseModel):
     doc_id: str
     topic_ids: List[str]
     custom_topic_name: Optional[str] = None
-    question_count: int = 5
+    question_count: int = Field(default=5, ge=1, le=50)
     difficulty: str = "Orta" # Kolay, Orta, Zor, Klinik Vaka
     question_style: str = "klinik" # klinik, kavram, karma
     question_type: Optional[str] = "mcq" # "mcq" | "classic"
     language: Optional[str] = "tr" # "tr" | "de"
     api_key: Optional[str] = None
-    model_name: Optional[str] = "gemini-2.5-flash"
+    model_name: Optional[str] = None
 
 class SubmitQuizRequest(BaseModel):
     quiz_id: str
-    time_spent_seconds: int
+    time_spent_seconds: int = Field(ge=0)
     answers: List[dict] # [{"question_id": 1, "selected_option": 0, "is_correct": true}]
 
 class SettingsRequest(BaseModel):
     gemini_api_key: Optional[str] = None
-    model_name: Optional[str] = "gemini-3.8-flash"
-    default_difficulty: Optional[str] = "Orta"
-    default_question_count: Optional[int] = 5
+    model_name: Optional[str] = None
+    default_difficulty: Optional[str] = None
+    default_question_count: Optional[int] = None
 
 def get_effective_api_key(explicit_key: Optional[str] = None) -> str:
     """
@@ -138,9 +147,7 @@ def get_effective_model_name(explicit_model: Optional[str] = None) -> str:
     Model adı temizleme ve doğrulama.
     """
     model = (explicit_model or get_setting("model_name") or "gemini-3.8-flash").replace("models/", "").strip()
-    if model in ("gemini-3.8-pro", "gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.5-flash-lite", "gemini-2.0-flash", ""):
-        return "gemini-3.8-flash"
-    return model
+    return model or "gemini-3.8-flash"
 
 # ----------------- ENDPOINT'LER -----------------
 
@@ -153,18 +160,27 @@ async def upload_pdf(file: UploadFile = File(...)):
     """
     Kullanıcının yüklediği PDF'i kaydeder, analiz eder ve konu başlıklarını çıkarır.
     """
-    if not file.filename.lower().endswith(".pdf"):
+    filename = (file.filename or "").replace(chr(92), "/").split("/")[-1]
+    if not filename.lower().endswith(".pdf"):
         raise HTTPException(status_code=400, detail="Lütfen geçerli bir PDF dosyası yükleyin.")
     
     doc_id = str(uuid.uuid4())
-    safe_filename = f"{doc_id}_{file.filename}"
+    safe_filename = f"{doc_id}.pdf"
     filepath = str(UPLOAD_DIR / safe_filename)
     
+    created = False
     try:
-        with open(filepath, "wb") as buffer:
-            shutil.copyfileobj(file.file, buffer)
-        
-        file_size = os.path.getsize(filepath)
+        file_size = 0
+        with open(filepath, "xb") as buffer:
+            created = True
+            while chunk := await file.read(1024 * 1024):
+                file_size += len(chunk)
+                if file_size > 20 * 1024 * 1024:
+                    raise HTTPException(status_code=413, detail="PDF boyutu 20 MB sınırını aşıyor.")
+                buffer.write(chunk)
+        with open(filepath, "rb") as source:
+            if source.read(5) != b"%PDF-":
+                raise HTTPException(status_code=400, detail="Geçerli bir PDF dosyası yükleyin.")
         
         # PDF yapısını ve konuları analiz et
         structure = extract_pdf_structure(filepath)
@@ -174,7 +190,7 @@ async def upload_pdf(file: UploadFile = File(...)):
         # Veritabanına kaydet
         saved_doc = save_document(
             doc_id=doc_id,
-            filename=file.filename,
+            filename=filename,
             filepath=filepath,
             file_size=file_size,
             page_count=page_count,
@@ -187,12 +203,14 @@ async def upload_pdf(file: UploadFile = File(...)):
             "document": saved_doc
         }
     except Exception as e:
-        if os.path.exists(filepath):
+        if created and os.path.exists(filepath):
             try:
                 os.remove(filepath)
             except Exception:
                 pass
-        raise HTTPException(status_code=500, detail=f"PDF işlenirken hata oluştu: {str(e)}")
+        if isinstance(e, HTTPException):
+            raise
+        raise HTTPException(status_code=400, detail="PDF dosyası işlenemedi.") from None
 
 @app.get("/api/documents")
 def list_documents():
@@ -290,10 +308,22 @@ async def generate_quiz_endpoint(req: GenerateQuizRequest):
     quiz_id = str(uuid.uuid4())
     questions = quiz_data.get("questions", [])
     
-    # Standartlaştırma
+    # Model yanıtını kaydetmeden önce doğrula ve benzersiz kimlikler ata.
+    if not isinstance(questions, list) or not questions:
+        raise HTTPException(status_code=502, detail="Geçerli soru üretilmedi.")
     for idx, q in enumerate(questions):
-        if "id" not in q:
-            q["id"] = idx + 1
+        if not isinstance(q, dict) or not isinstance(q.get("question"), str):
+            raise HTTPException(status_code=502, detail="Geçersiz soru biçimi.")
+        if question_type == "classic":
+            if not isinstance(q.get("model_answer"), str) or not q["model_answer"].strip():
+                raise HTTPException(status_code=502, detail="Model cevap eksik.")
+            q.pop("options", None)
+        else:
+            opts, correct = q.get("options"), q.get("correct_answer_index")
+            if (not isinstance(opts, list) or len(opts) < 2 or not all(isinstance(o, str) for o in opts)
+                    or type(correct) is not int or not 0 <= correct < len(opts)):
+                raise HTTPException(status_code=502, detail="Geçersiz seçenek veya cevap anahtarı.")
+        q["id"] = idx + 1
             
     saved = save_quiz(
         quiz_id=quiz_id,
@@ -340,13 +370,23 @@ def submit_quiz(req: SubmitQuizRequest):
     correct_count = 0
     detailed_answers = []
     
-    user_answers_map = {a["question_id"]: a.get("selected_option") for a in req.answers}
+    user_answers_map = {str(a["question_id"]): a for a in req.answers if "question_id" in a}
     
     for q in quiz["questions"]:
         q_id = q["id"]
-        correct_opt = q["correct_answer_index"]
-        user_opt = user_answers_map.get(q_id, None)
-        is_correct = (user_opt == correct_opt)
+        answer = user_answers_map.get(str(q_id), {})
+        is_classic = "model_answer" in q and "options" not in q
+        if is_classic:
+            text = answer.get("text_answer")
+            user_opt = text.strip() if isinstance(text, str) and text.strip() else None
+            correct_opt = None
+            is_correct = bool(user_opt) and answer.get("self_assessed_correct") is True
+        else:
+            correct_opt = q.get("correct_answer_index")
+            user_opt = answer.get("selected_option")
+            options = q.get("options") or []
+            is_correct = (type(correct_opt) is int and type(user_opt) is int
+                          and 0 <= correct_opt < len(options) and user_opt == correct_opt)
         
         if is_correct:
             correct_count += 1
@@ -354,7 +394,9 @@ def submit_quiz(req: SubmitQuizRequest):
         detailed_answers.append({
             "question_id": q_id,
             "question_text": q["question"],
-            "options": q["options"],
+            "options": q.get("options", []),
+            "model_answer": q.get("model_answer") if is_classic else None,
+            "self_assessed": is_classic,
             "selected_option": user_opt,
             "correct_option": correct_opt,
             "is_correct": is_correct,
@@ -488,7 +530,7 @@ def export_quiz_pdf(quiz_id: str, include_answers: bool = Query(True)):
         elements = []
         
         # Başlık ve Meta Bilgiler
-        elements.append(Paragraph(f"<b>{quiz['title']}</b> - Sınav Kitapçığı", title_style))
+        elements.append(Paragraph(f"<b>{escape(quiz['title'])}</b> - Sınav Kitapçığı", title_style))
         elements.append(Spacer(1, 4))
         elements.append(Paragraph(f"Zorluk: {quiz['difficulty']} | Soru Sayısı: {len(quiz['questions'])} | Tarih: {quiz['created_at'][:10]}", meta_style))
         elements.append(Spacer(1, 10))
@@ -497,9 +539,9 @@ def export_quiz_pdf(quiz_id: str, include_answers: bool = Query(True)):
         # Sorular
         for idx, q in enumerate(quiz['questions']):
             q_num = idx + 1
-            elements.append(Paragraph(f"<b>Soru {q_num}:</b> {q['question']}", q_style))
-            for opt in q['options']:
-                elements.append(Paragraph(opt, opt_style))
+            elements.append(Paragraph(f"<b>Soru {q_num}:</b> {escape(q['question'])}", q_style))
+            for opt in q.get('options', []):
+                elements.append(Paragraph(escape(opt), opt_style))
             elements.append(Spacer(1, 8))
             
         # Cevap Anahtarı ve Açıklamalar
@@ -512,12 +554,15 @@ def export_quiz_pdf(quiz_id: str, include_answers: bool = Query(True)):
             for idx, q in enumerate(quiz['questions']):
                 q_num = idx + 1
                 opt_chars = ["A", "B", "C", "D", "E"]
-                c_idx = q['correct_answer_index']
-                c_letter = opt_chars[c_idx] if c_idx < len(opt_chars) else "?"
+                if 'model_answer' in q and 'options' not in q:
+                    elements.append(Paragraph(f"<b>Soru {q_num} Model Cevap:</b> {escape(q['model_answer'])}", q_style))
+                    continue
+                c_idx = q.get('correct_answer_index')
+                c_letter = opt_chars[c_idx] if type(c_idx) is int and 0 <= c_idx < len(opt_chars) else "?"
                 elements.append(Paragraph(f"<b>Soru {q_num} Doğru Cevap: {c_letter}</b>", q_style))
-                elements.append(Paragraph(f"<i>Açıklama:</i> {q.get('explanation', '')}", exp_style))
+                elements.append(Paragraph(f"<i>Açıklama:</i> {escape(q.get('explanation', ''))}", exp_style))
                 if q.get('key_point'):
-                    elements.append(Paragraph(f"<b>Kilit Klinik Not:</b> {q['key_point']}", exp_style))
+                    elements.append(Paragraph(f"<b>Kilit Klinik Not:</b> {escape(q['key_point'])}", exp_style))
                 elements.append(Spacer(1, 4))
                 
         doc.build(elements)
@@ -1176,7 +1221,9 @@ if FRONTEND_DIST.exists():
     async def serve_frontend(full_path: str):
         if full_path.startswith("api/"):
             raise HTTPException(status_code=404, detail="Not Found")
-        target_file = FRONTEND_DIST / full_path
+        target_file = (FRONTEND_DIST / full_path).resolve()
+        if not target_file.is_relative_to(FRONTEND_DIST.resolve()):
+            raise HTTPException(status_code=404, detail="Not Found")
         if target_file.is_file():
             resp = FileResponse(target_file)
             if target_file.name in ["sw.js", "manifest.json", "index.html"]:

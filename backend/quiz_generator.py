@@ -166,9 +166,13 @@ async def call_gemini_api(prompt: str, api_key: str, model_name: str = "gemini-3
     """
     Google Gemini REST API üzerinden çağrı yapar.
     """
-    clean_model = "gemini-3.5-flash-lite"
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{clean_model}:generateContent?key={api_key}"
-    headers = {"Content-Type": "application/json"}
+    clean_model = (model_name or "").removeprefix("models/").strip()
+    if not re.fullmatch(r"[a-zA-Z0-9._-]+", clean_model):
+        raise ValueError("Geçersiz Gemini model adı.")
+    if api_key.startswith(("gsk_", "nvapi-", "sk-")):
+        raise ValueError("Bu işlem bir Gemini API anahtarı gerektirir.")
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{clean_model}:generateContent"
+    headers = {"Content-Type": "application/json", "x-goog-api-key": api_key}
     payload = {
         "contents": [{"parts": [{"text": prompt}]}],
         "generationConfig": {
@@ -180,14 +184,7 @@ async def call_gemini_api(prompt: str, api_key: str, model_name: str = "gemini-3
     async with httpx.AsyncClient(timeout=120.0) as client:
         response = await client.post(url, headers=headers, json=payload)
         if response.status_code != 200:
-            error_msg = response.text
-            try:
-                err_json = response.json()
-                if "error" in err_json and "message" in err_json["error"]:
-                    error_msg = err_json["error"]["message"]
-            except Exception:
-                pass
-            raise RuntimeError(f"Gemini API Hatası ({response.status_code}): {error_msg}")
+            raise RuntimeError(f"Gemini API isteği başarısız oldu (HTTP {response.status_code}).")
             
         data = response.json()
         candidates = data.get("candidates", [])
@@ -255,9 +252,7 @@ def generate_mock_quiz(
                     "key_point": "Kritik hastada ilk adım daima ABC stabilizasyonu, 12 derivasyonlu EKG ve acil reperfüzyon hazırlığıdır."
                 }
             ]
-        selected = (sample_classic * ((question_count // len(sample_classic)) + 1))[:question_count]
-        for idx, q in enumerate(selected):
-            q["id"] = idx + 1
+        selected = [{**sample_classic[i % len(sample_classic)], "id": i + 1} for i in range(question_count)]
         return {
             "topic": topic_title,
             "difficulty": difficulty,
@@ -283,9 +278,7 @@ def generate_mock_quiz(
             "key_point": "Kritik hastada ilk adım daima ABC stabilizasyonu ve EKG'dir."
         }
     ]
-    selected = (sample_pool * ((question_count // len(sample_pool)) + 1))[:question_count]
-    for idx, q in enumerate(selected):
-        q["id"] = idx + 1
+    selected = [{**sample_pool[i % len(sample_pool)], "id": i + 1} for i in range(question_count)]
     return {
         "topic": topic_title,
         "difficulty": difficulty,

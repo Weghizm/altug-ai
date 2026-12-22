@@ -39,7 +39,11 @@ export default function QuizPlayer({ quiz, onSubmitQuiz, onCancel }) {
     }));
   };
 
-  const answeredCount = Object.keys(userAnswers).length;
+  const isClassic = Boolean(currentQ && 'model_answer' in currentQ && !('options' in currentQ));
+  const answeredCount = questions.filter(q => {
+    const a = userAnswers[q.id];
+    return typeof a === 'object' && a !== null ? Boolean(a.text?.trim()) && typeof a.correct === 'boolean' : a !== undefined;
+  }).length;
   const progressPercent = totalQuestions > 0 ? (answeredCount / totalQuestions) * 100 : 0;
 
   const handleFinishClick = () => {
@@ -51,10 +55,12 @@ export default function QuizPlayer({ quiz, onSubmitQuiz, onCancel }) {
   };
 
   const finalizeSubmit = () => {
-    const formattedAnswers = questions.map((q) => ({
-      question_id: q.id,
-      selected_option: userAnswers[q.id] !== undefined ? userAnswers[q.id] : null
-    }));
+    const formattedAnswers = questions.map((q) => {
+      const answer = userAnswers[q.id];
+      return typeof answer === 'object' && answer !== null
+        ? { question_id: q.id, text_answer: answer.text, self_assessed_correct: answer.correct === true }
+        : { question_id: q.id, selected_option: answer ?? null };
+    });
 
     onSubmitQuiz({
       quiz_id: quiz.id,
@@ -157,7 +163,25 @@ export default function QuizPlayer({ quiz, onSubmitQuiz, onCancel }) {
 
         {/* Seçenekler Listesi */}
         <div className="space-y-3">
-          {currentQ.options.map((optionText, optIdx) => {
+          {isClassic ? (
+            <div className="space-y-3">
+              <textarea aria-label="Yanıtınız" className="w-full min-h-32 rounded-xl bg-slate-950 border border-slate-700 p-3 text-slate-100"
+                value={userAnswers[currentQ.id]?.text || ''}
+                onChange={e => setUserAnswers(prev => ({ ...prev, [currentQ.id]: { text: e.target.value } }))} />
+              <details className="text-sm text-slate-300">
+                <summary className="cursor-pointer">Model cevabı göster</summary>
+                <p className="whitespace-pre-line mt-2">{currentQ.model_answer}</p>
+              </details>
+              <p className="text-xs text-slate-400">Model cevapla karşılaştırıp kendi yanıtınızı değerlendirin.</p>
+              {[true, false].map(correct => (
+                <button key={String(correct)} type="button" disabled={!userAnswers[currentQ.id]?.text?.trim()}
+                  className={`mr-2 px-3 py-2 rounded-lg border ${userAnswers[currentQ.id]?.correct === correct ? 'bg-blue-600 text-white' : 'border-slate-700 text-slate-300'}`}
+                  onClick={() => setUserAnswers(prev => ({ ...prev, [currentQ.id]: { ...prev[currentQ.id], correct } }))}>
+                  {correct ? 'Yeterli' : 'Geliştirilmeli'}
+                </button>
+              ))}
+            </div>
+          ) : (currentQ.options || []).map((optionText, optIdx) => {
             const isSelected = userAnswers[currentQ.id] === optIdx;
             
             // Seçenek metninden "A) " gibi öneki ayıkla veya koru

@@ -9,12 +9,31 @@ import re
 import uuid
 import random
 import asyncio
+import math
 import httpx
 from typing import Dict, Any, List, Optional
 
 from db import get_document_by_id, get_documents
 from pdf_processor import get_relevant_kp_context
 from kp_curriculum import ORAL_KOMPETENZBEREICHE, PRACTICAL_DOMAINS, PRACTICAL_PHASES
+
+
+class EvaluationUnavailable(Exception):
+    """A reliable exam evaluation could not be produced."""
+
+
+def _validated_grade(result: Dict[str, Any]) -> Dict[str, Any]:
+    try:
+        grade = float(result["overall_grade"])
+    except (KeyError, TypeError, ValueError):
+        raise EvaluationUnavailable("Değerlendirme geçerli bir not döndürmedi.") from None
+    if not math.isfinite(grade) or not 1 <= grade <= 6:
+        raise EvaluationUnavailable("Değerlendirme geçerli bir not döndürmedi.")
+    result["overall_grade"] = round(grade, 1)
+    result["passed"] = result["overall_grade"] <= 4.0
+    result["grade_label"] = ("sehr gut" if grade <= 1.5 else "gut" if grade <= 2.5
+                             else "befriedigend" if grade <= 3.5 else "ausreichend" if grade <= 4 else "mangelhaft" if grade <= 5 else "ungenügend")
+    return result
 
 
 def _extract_json(raw_text: str) -> Dict[str, Any]:
@@ -379,7 +398,9 @@ async def evaluate_oral_exam(
     provider: Optional[str] = None,
 ) -> Dict[str, Any]:
     if not api_key or len(api_key.strip()) < 10:
-        return _mock_evaluate_oral(case_data, user_answers, user_summary, language)
+        raise EvaluationUnavailable("Değerlendirme için geçerli bir API anahtarı gerekiyor.")
+    if not case_data.get("questions"):
+        raise EvaluationUnavailable("Değerlendirilecek soru bulunamadı.")
 
     questions = case_data.get("questions", [])
     qa_pairs = []
@@ -449,12 +470,11 @@ Antworte AUSSCHLIESSLICH als reines JSON:
 
     try:
         res = await _call_gemini_json(prompt, api_key=api_key, model_name=model_name, temperature=0.25, provider=provider)
-        grade = float(res.get("overall_grade", 4.0))
-        res["overall_grade"] = round(min(6.0, max(1.0, grade)), 1)
-        res["passed"] = res["overall_grade"] <= 4.0
-        return res
+        return _validated_grade(res)
+    except EvaluationUnavailable:
+        raise
     except Exception:
-        return _mock_evaluate_oral(case_data, user_answers, user_summary, language)
+        raise EvaluationUnavailable("Sözlü değerlendirme başarısız oldu. Lütfen sağlayıcı ayarlarını kontrol edip tekrar deneyin.") from None
 
 
 # ==============================================================================
@@ -566,7 +586,9 @@ async def evaluate_practical_exam(
     provider: Optional[str] = None,
 ) -> Dict[str, Any]:
     if not api_key or len(api_key.strip()) < 10:
-        return _mock_evaluate_practical(scenario_data, user_actions, language)
+        raise EvaluationUnavailable("Değerlendirme için geçerli bir API anahtarı gerekiyor.")
+    if not scenario_data.get("phases"):
+        raise EvaluationUnavailable("Değerlendirilecek aşama bulunamadı.")
 
     phases = scenario_data.get("phases", [])
     submissions = []
@@ -618,12 +640,11 @@ Antworte AUSSCHLIESSLICH als reines JSON:
 
     try:
         res = await _call_gemini_json(prompt, api_key=api_key, model_name=model_name, temperature=0.25, provider=provider)
-        grade = float(res.get("overall_grade", 4.0))
-        res["overall_grade"] = round(min(6.0, max(1.0, grade)), 1)
-        res["passed"] = res["overall_grade"] <= 4.0
-        return res
+        return _validated_grade(res)
+    except EvaluationUnavailable:
+        raise
     except Exception:
-        return _mock_evaluate_practical(scenario_data, user_actions, language)
+        raise EvaluationUnavailable("Pratik değerlendirme başarısız oldu. Lütfen sağlayıcı ayarlarını kontrol edip tekrar deneyin.") from None
 
 
 # ==============================================================================

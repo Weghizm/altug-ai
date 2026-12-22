@@ -245,7 +245,14 @@ export default function QuizResult({ result, onRetake, onNewQuiz }) {
                     
                     {/* Şıklar */}
                     <div className="space-y-1.5 pl-8">
-                      {item.options.map((opt, optIdx) => {
+                      {item.self_assessed && (
+                        <div className="space-y-2 text-sm text-slate-300">
+                          <p><b>Öz değerlendirme</b></p>
+                          <p className="whitespace-pre-line">Yanıtınız: {item.selected_option || 'Boş'}</p>
+                          <p className="whitespace-pre-line">Model cevap: {item.model_answer}</p>
+                        </div>
+                      )}
+                      {(item.options || []).map((opt, optIdx) => {
                         const isThisCorrect = optIdx === item.correct_option;
                         const isThisUserSelected = optIdx === item.selected_option;
 

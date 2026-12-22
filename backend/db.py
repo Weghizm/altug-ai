@@ -6,7 +6,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Dict, List, Optional, Any
 
-DATA_DIR = Path(__file__).resolve().parent.parent / "data"
+DATA_DIR = Path(os.environ.get("ALTUG_DATA_DIR", Path(__file__).resolve().parent.parent / "data")).resolve()
 DB_PATH = DATA_DIR / "app_data.db"
 
 def get_db_connection():
