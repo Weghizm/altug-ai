@@ -86,6 +86,30 @@ class ApiTests(unittest.TestCase):
         response = self.client.post("/api/submit-quiz", json={"quiz_id": "none", "time_spent_seconds": -1, "answers": []})
         self.assertEqual(response.status_code, 422)
 
+    def test_pdf_to_quiz_to_result_flow(self):
+        doc = fitz.open()
+        doc.new_page().insert_text((50, 50), "Synthetic exam source")
+        pdf = doc.tobytes()
+        doc.close()
+        uploaded = self.client.post("/api/upload-pdf", files={"file": ("source.pdf", pdf, "application/pdf")})
+        self.assertEqual(uploaded.status_code, 200, uploaded.text)
+        doc_id = uploaded.json()["document"]["id"]
+        with patch.object(app, "get_effective_api_key", return_value=""):
+            for kind in ("mcq", "classic"):
+                generated = self.client.post("/api/generate-quiz", json={
+                    "doc_id": doc_id, "topic_ids": [], "custom_topic_name": "Synthetic",
+                    "question_count": 3, "question_type": kind})
+                self.assertEqual(generated.status_code, 200, generated.text)
+                quiz = generated.json()["quiz"]
+                answers = [{"question_id": q["id"], "selected_option": q.get("correct_answer_index"),
+                            "text_answer": "Synthetic answer", "self_assessed_correct": True}
+                           for q in quiz["questions"]]
+                result = self.client.post("/api/submit-quiz", json={
+                    "quiz_id": quiz["id"], "time_spent_seconds": 10, "answers": answers})
+                self.assertEqual(result.status_code, 200, result.text)
+                self.assertEqual(result.json()["result"]["percentage"], 100)
+                self.assertEqual(self.client.get(f"/api/export-pdf/{quiz['id']}").status_code, 200)
+
     def test_missing_key_does_not_save_attempt(self):
         with patch.object(app, "get_effective_api_key", return_value=""), patch.object(app, "save_kp_attempt") as save:
             response = self.client.post("/api/kp/oral/evaluate", json={"case_data": {"questions": [{"id": "q1"}]}, "user_answers": {}})

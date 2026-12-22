@@ -10,3 +10,5 @@ test_*.pdf
 __pycache__/
 data/*.db
 data/*.db-*
+
+.test-runtime/
