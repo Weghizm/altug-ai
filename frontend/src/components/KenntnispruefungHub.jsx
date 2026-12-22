@@ -44,6 +44,14 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
 
   const [errorMsg, setErrorMsg] = useState('');
 
+  const getSavedApiKey = () => {
+    try {
+      return localStorage.getItem('altug_gemini_api_key') || undefined;
+    } catch {
+      return undefined;
+    }
+  };
+
   const handleExamLangChange = async (newLang) => {
     setExamLang(newLang);
     if (!oralCase && !pracScenario) return;
@@ -55,7 +63,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
         const res = await fetch('/api/kp/oral/translate', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ data: oralCase, target_language: newLang }),
+          body: JSON.stringify({ data: oralCase, target_language: newLang, api_key: getSavedApiKey() }),
         });
         const d = await res.json();
         if (d.success && d.case) {
@@ -67,7 +75,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
         const res = await fetch('/api/kp/practical/translate', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ data: pracScenario, target_language: newLang }),
+          body: JSON.stringify({ data: pracScenario, target_language: newLang, api_key: getSavedApiKey() }),
         });
         const d = await res.json();
         if (d.success && d.scenario) {
@@ -148,6 +156,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
           custom_topic: oralTopic,
           doc_id: docId || null,
           language: examLang,
+          api_key: getSavedApiKey(),
         }),
       });
       const data = await res.json();
@@ -178,6 +187,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
           user_answers: oralAnswers,
           user_summary: oralSummary,
           language: examLang,
+          api_key: getSavedApiKey(),
         }),
       });
       const data = await res.json();
@@ -215,6 +225,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
           custom_topic: pracTopic,
           doc_id: docId || null,
           language: examLang,
+          api_key: getSavedApiKey(),
         }),
       });
       const data = await res.json();
@@ -243,6 +254,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
           scenario_data: pracScenario,
           user_actions: pracActions,
           language: examLang,
+          api_key: getSavedApiKey(),
         }),
       });
       const data = await res.json();
