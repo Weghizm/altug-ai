@@ -56,7 +56,10 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
           body: JSON.stringify({ data: oralCase, target_language: newLang }),
         });
         const d = await res.json();
-        if (d.success && d.case) setOralCase(d.case);
+        if (d.success && d.case) {
+          setOralCase(d.case);
+          if (d.case.ai_error) setErrorMsg(`AI Çeviri Uyarısı: ${d.case.ai_error}`);
+        }
       }
       if (pracScenario && pracScenario.language !== newLang) {
         const res = await fetch('/api/kp/practical/translate', {
@@ -65,7 +68,10 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
           body: JSON.stringify({ data: pracScenario, target_language: newLang }),
         });
         const d = await res.json();
-        if (d.success && d.scenario) setPracScenario(d.scenario);
+        if (d.success && d.scenario) {
+          setPracScenario(d.scenario);
+          if (d.scenario.ai_error) setErrorMsg(`AI Çeviri Uyarısı: ${d.scenario.ai_error}`);
+        }
       }
     } catch (err) {
       setErrorMsg('Çeviri hatası: ' + err.message);
@@ -145,6 +151,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
       if (data.success && data.case) {
         setOralCase(data.case);
         setOralStep('prep');
+        if (data.case.ai_error) setErrorMsg(`Gemini API Hatası (Demo moda geçildi): ${data.case.ai_error}`);
       } else {
         setErrorMsg(data.detail || 'Sözlü vaka oluşturulamadı.');
       }
@@ -209,6 +216,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
       const data = await res.json();
       if (data.success && data.scenario) {
         setPracScenario(data.scenario);
+        if (data.scenario.ai_error) setErrorMsg(`Gemini API Hatası (Demo moda geçildi): ${data.scenario.ai_error}`);
       } else {
         setErrorMsg(data.detail || 'Pratik senaryo oluşturulamadı.');
       }

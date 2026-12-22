@@ -230,8 +230,10 @@ Antworte AUSSCHLIESSLICH als reines JSON:
         res["language"] = language
         res["is_mock"] = False
         return res
-    except Exception:
-        return _mock_oral_case(focus_kb=focus_kb, language=language)
+    except Exception as exc:
+        mock = _mock_oral_case(focus_kb=focus_kb, language=language)
+        mock["ai_error"] = str(exc)
+        return mock
 
 
 async def evaluate_oral_exam(
@@ -411,8 +413,10 @@ Antworte AUSSCHLIESSLICH als reines JSON:
         res["language"] = language
         res["is_mock"] = False
         return res
-    except Exception:
-        return _mock_practical_scenario(domain, urgency, language)
+    except Exception as exc:
+        mock = _mock_practical_scenario(domain, urgency, language)
+        mock["ai_error"] = str(exc)
+        return mock
 
 
 async def evaluate_practical_exam(
@@ -847,14 +851,16 @@ async def translate_oral_case(
 ) -> Dict[str, Any]:
     if not case_data:
         return case_data
-    if not api_key or len(api_key.strip()) < 10:
-        # API key yoksa mock vaka ise hedef dilde mock dön, değilse mevcut veriyi koru
-        if str(case_data.get("case_id", "")).startswith("oral-mock-"):
+    is_mock_case = bool(case_data.get("is_mock")) or str(case_data.get("case_id", "")).startswith("oral-mock-")
+    if is_mock_case or not api_key or len(api_key.strip()) < 10:
+        if is_mock_case:
             mock = _mock_oral_case(language=target_language)
             mock["case_id"] = case_data.get("case_id")
+            if case_data.get("ai_error"):
+                mock["ai_error"] = case_data.get("ai_error")
             return mock
         res = dict(case_data)
-        res["language"] = target_language
+        res["ai_error"] = "Gemini API key eksik olduğu için canlı çeviri yapılamadı."
         return res
 
     target_desc = (
@@ -878,9 +884,12 @@ Antworte AUSSCHLIESSLICH mit dem übersetzten reinen JSON-Objekt."""
         translated = await _call_gemini_json(prompt, api_key=api_key, model_name=model_name, temperature=0.2)
         translated["case_id"] = case_data.get("case_id", translated.get("case_id"))
         translated["language"] = target_language
+        translated["is_mock"] = False
         return translated
-    except Exception:
-        return case_data
+    except Exception as exc:
+        res = dict(case_data)
+        res["ai_error"] = str(exc)
+        return res
 
 
 async def translate_practical_scenario(
@@ -891,14 +900,17 @@ async def translate_practical_scenario(
 ) -> Dict[str, Any]:
     if not scenario_data:
         return scenario_data
-    if not api_key or len(api_key.strip()) < 10:
-        if str(scenario_data.get("scenario_id", "")).startswith("prac-mock-"):
+    is_mock_scen = bool(scenario_data.get("is_mock")) or str(scenario_data.get("scenario_id", "")).startswith("prac-mock-")
+    if is_mock_scen or not api_key or len(api_key.strip()) < 10:
+        if is_mock_scen:
             domain = next((d for d in PRACTICAL_DOMAINS if d["id"] == scenario_data.get("domain_id")), PRACTICAL_DOMAINS[0])
             mock = _mock_practical_scenario(domain, scenario_data.get("urgency", "elective"), target_language)
             mock["scenario_id"] = scenario_data.get("scenario_id")
+            if scenario_data.get("ai_error"):
+                mock["ai_error"] = scenario_data.get("ai_error")
             return mock
         res = dict(scenario_data)
-        res["language"] = target_language
+        res["ai_error"] = "Gemini API key eksik olduğu için canlı çeviri yapılamadı."
         return res
 
     target_desc = (
@@ -924,6 +936,9 @@ Antworte AUSSCHLIESSLICH mit dem übersetzten reinen JSON-Objekt."""
         translated["domain_id"] = scenario_data.get("domain_id", translated.get("domain_id"))
         translated["urgency"] = scenario_data.get("urgency", translated.get("urgency"))
         translated["language"] = target_language
+        translated["is_mock"] = False
         return translated
-    except Exception:
-        return scenario_data
+    except Exception as exc:
+        res = dict(scenario_data)
+        res["ai_error"] = str(exc)
+        return res
