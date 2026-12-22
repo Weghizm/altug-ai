@@ -32,12 +32,12 @@ def _extract_json(raw_text: str) -> Dict[str, Any]:
 async def _call_gemini_json(
     prompt: str,
     api_key: str,
-    model_name: str = "gemini-2.5-flash",
+    model_name: str = "gemini-3.8-flash",
     temperature: float = 0.4,
 ) -> Dict[str, Any]:
-    clean_model = (model_name or "gemini-2.5-flash").replace("models/", "").strip()
+    clean_model = (model_name or "gemini-3.8-flash").replace("models/", "").strip()
     candidate_models: List[str] = []
-    for m in [clean_model, "gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.5-pro"]:
+    for m in [clean_model, "gemini-3.8-flash", "gemini-3.8-flash-lite", "gemini-3.8-pro", "gemini-2.5-flash"]:
         if m and m not in candidate_models:
             candidate_models.append(m)
 
@@ -109,7 +109,7 @@ async def generate_oral_case(
     doc_id: Optional[str] = None,
     language: str = "de",
     api_key: str = "",
-    model_name: str = "gemini-2.5-flash",
+    model_name: str = "gemini-3.8-flash",
 ) -> Dict[str, Any]:
     if not api_key or len(api_key.strip()) < 10:
         return _mock_oral_case(focus_kb=focus_kb, custom_topic=custom_topic, language=language)
@@ -246,7 +246,7 @@ async def evaluate_oral_exam(
     user_summary: str = "",
     language: str = "de",
     api_key: str = "",
-    model_name: str = "gemini-2.5-flash",
+    model_name: str = "gemini-3.8-flash",
 ) -> Dict[str, Any]:
     if not api_key or len(api_key.strip()) < 10:
         return _mock_evaluate_oral(case_data, user_answers, user_summary, language)
@@ -338,7 +338,7 @@ async def generate_practical_scenario(
     doc_id: Optional[str] = None,
     language: str = "de",
     api_key: str = "",
-    model_name: str = "gemini-2.5-flash",
+    model_name: str = "gemini-3.8-flash",
 ) -> Dict[str, Any]:
     domain = next((d for d in PRACTICAL_DOMAINS if d["id"] == domain_id), PRACTICAL_DOMAINS[0])
     if not api_key or len(api_key.strip()) < 10:
@@ -430,7 +430,7 @@ async def evaluate_practical_exam(
     user_actions: Dict[str, str],
     language: str = "de",
     api_key: str = "",
-    model_name: str = "gemini-2.5-flash",
+    model_name: str = "gemini-3.8-flash",
 ) -> Dict[str, Any]:
     if not api_key or len(api_key.strip()) < 10:
         return _mock_evaluate_practical(scenario_data, user_actions, language)
@@ -935,7 +935,7 @@ async def translate_oral_case(
     case_data: Dict[str, Any],
     target_language: str = "tr",
     api_key: str = "",
-    model_name: str = "gemini-2.5-flash",
+    model_name: str = "gemini-3.8-flash",
 ) -> Dict[str, Any]:
     if not case_data:
         return case_data
@@ -984,7 +984,7 @@ async def translate_practical_scenario(
     scenario_data: Dict[str, Any],
     target_language: str = "tr",
     api_key: str = "",
-    model_name: str = "gemini-2.5-flash",
+    model_name: str = "gemini-3.8-flash",
 ) -> Dict[str, Any]:
     if not scenario_data:
         return scenario_data
