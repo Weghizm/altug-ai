@@ -19,7 +19,7 @@ export default function App() {
   const [lang, setLang] = useState('tr'); // 'tr' | 'de'
   const t = translations[lang] || translations.tr;
 
-  const [activeTab, setActiveTab] = useState('kp'); // 'kp', 'anamnesis', 'create', 'chat', 'documents', 'quizzes', 'history', 'player', 'result'
+  const [activeTab, setActiveTab] = useState('anamnesis'); // 'anamnesis', 'kp', 'create', 'chat', 'documents', 'quizzes', 'history', 'player', 'result'
   
   // Data States
   const [documents, setDocuments] = useState([]);

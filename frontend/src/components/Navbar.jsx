@@ -33,12 +33,12 @@ export default function Navbar({ activeTab, setActiveTab, hasApiKey, onOpenSetti
   };
 
   const navItems = [
-    { id: 'kp', label: t.tabKp, icon: Award, highlight: true },
-    { id: 'anamnesis', label: t.tabAnamnesis, icon: Stethoscope },
+    { id: 'anamnesis', label: t.tabAnamnesis, icon: Stethoscope, highlight: true },
     { id: 'create', label: t.tabCreate, icon: Sparkles },
     { id: 'chat', label: t.tabChat, icon: MessageSquare },
     { id: 'documents', label: t.tabDocuments, icon: BookOpen },
     { id: 'quizzes', label: t.tabQuizzes, icon: FileText },
+    { id: 'kp', label: 'V2', icon: Award, isV2: true },
   ];
 
   return (
@@ -48,7 +48,7 @@ export default function Navbar({ activeTab, setActiveTab, hasApiKey, onOpenSetti
         <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between">
           
           {/* Logo */}
-          <div className="flex items-center space-x-2.5 cursor-pointer" onClick={() => setActiveTab('kp')}>
+          <div className="flex items-center space-x-2.5 cursor-pointer" onClick={() => setActiveTab('anamnesis')}>
             <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-tr from-teal-500 via-blue-600 to-indigo-600 flex items-center justify-center shadow-lg shadow-teal-500/20">
               <Stethoscope className="w-5 h-5 text-white" />
             </div>
@@ -70,12 +70,16 @@ export default function Navbar({ activeTab, setActiveTab, hasApiKey, onOpenSetti
                   onClick={() => setActiveTab(item.id)}
                   className={`flex items-center space-x-1.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
                     isActive
-                      ? item.highlight 
-                        ? 'bg-teal-500/20 text-teal-300 border border-teal-500/40 shadow-inner'
-                        : 'bg-blue-600/20 text-blue-300 border border-blue-500/30 shadow-inner'
-                      : item.highlight
-                        ? 'text-teal-400/90 hover:text-teal-200 hover:bg-teal-950/30 border border-teal-500/20'
-                        : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
+                      ? item.isV2
+                        ? 'bg-gradient-to-r from-indigo-600 to-teal-600 text-white border border-teal-400/50 shadow-lg shadow-indigo-500/20'
+                        : item.highlight 
+                          ? 'bg-teal-500/20 text-teal-300 border border-teal-500/40 shadow-inner'
+                          : 'bg-blue-600/20 text-blue-300 border border-blue-500/30 shadow-inner'
+                      : item.isV2
+                        ? 'bg-indigo-500/15 text-indigo-300 hover:bg-indigo-500/25 border border-indigo-500/40 font-black'
+                        : item.highlight
+                          ? 'text-teal-400/90 hover:text-teal-200 hover:bg-teal-950/30 border border-teal-500/20'
+                          : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
                   }`}
                 >
                   <Icon className={`w-3.5 h-3.5 ${isActive ? (item.highlight ? 'text-teal-400' : 'text-blue-400') : 'text-slate-400'}`} />
