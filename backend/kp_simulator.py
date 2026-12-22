@@ -128,10 +128,10 @@ async def _call_gemini_json(
     if clean_model in ("gemini-3.8-pro", "gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.0-flash"):
         clean_model = "gemini-3.8-flash"
     candidate_models: List[str] = []
-    for m in [clean_model, "gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-3.6-flash"]:
+    for m in [clean_model, "gemini-3.8-flash", "gemini-helium", "gemini-3.5-flash-lite"]:
         if m and m not in candidate_models:
             candidate_models.append(m)
-    candidate_models = candidate_models[:3]
+    candidate_models = candidate_models[:4]
 
     payload = {
         "contents": [{"parts": [{"text": prompt}]}],
