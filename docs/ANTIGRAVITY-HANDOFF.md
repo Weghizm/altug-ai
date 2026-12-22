@@ -31,3 +31,13 @@ kullanıcı verileri paylaşılmamalıdır.
 2. **Sunucu API anahtarı fallback:** `ALTUG_ALLOW_SERVER_API_KEY=true` yoksa kendi anahtarını girmeyen kullanıcıda canlı AI yerine mock yanıt döner.
 3. **Sağlayıcı anahtarı kalıcılığı:** `get_provider_api_key` yalnızca `gemini` için `user_settings` okuyor; diğer sağlayıcılarda (`groq`, `nvidia`, `openrouter`, `openai`) yalnızca `req.api_key` kullanılıyor.
 4. **`SettingsModal.jsx` senkronizasyonu:** `settings` prop'u sonradan yüklendiğinde `modelName`, `defaultDifficulty`, `defaultQuestionCount` state'leri `useEffect` ile güncellenmiyor.
+
+---
+
+## Antigravity İnceleme Notu (`codex/live-ai-book-variation` / `14f5bee`)
+
+- **Kullanıcı İzolasyonu & Kaynak Seçimi (`backend/exam_sources.py`):** `build_exam_sources` her `doc_id` için `get_document_by_id(doc_id, user_id)` doğrulaması yapıyor; çoklu kitap (en fazla 12 kitap / KP'de 5 kitap), sayfa örnekleme ve son 12 öykü için benzerlik kontrolü (`4-gram Jaccard > 0.72` -> `409`) temiz uygulanmış.
+- **Demo/Mock Fallback Kaldırılması:** Eksik anahtar veya sağlayıcı hatasında sessizce demo vakaya dönülmemesi kullanıcı deneyimi ve doğruluk açısından çok iyi.
+- **PDF Yükleme Sınırı:** 20 MB -> 100 MB artırımı (`%PDF-` başlık doğrulaması korunmuş) uygun.
+- **Kalan Önemli Not (Canlı Gemini API):** Varsayılan model adları (`gemini-3.8-flash`, `gemini-3.6-flash`, `gemini-3.5-flash-lite`) `app.py`, `case_simulator.py`, `kp_simulator.py` ve `KenntnispruefungHub.jsx` içinde hâlâ geçerli Google Gemini REST API model adlarına (`gemini-2.5-flash` vb.) çekilmedi; canlı API testinde `404` alınmaması için kontrol önerilir.
+- **Merge Uyumluluk Kontrolü:** `main` (`117ca5a`) ile `origin/codex/live-ai-book-variation` (`14f5bee`) arasında **çakışma yok** (`git merge-tree` temiz: `e1afcc06edfb00c5221078a9df5aa2725dcf3c65`).
