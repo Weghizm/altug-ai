@@ -72,9 +72,9 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
     ],
   };
 
-  const [v2Provider, setV2Provider] = useState(() => localStorage.getItem('altug_v2_provider') || 'groq');
+  const [v2Provider, setV2Provider] = useState(() => localStorage.getItem('altug_v2_provider') || 'gemini');
   const [v2Model, setV2Model] = useState(() => {
-    const saved = localStorage.getItem('altug_v2_model') || 'llama-3.3-70b-versatile';
+    const saved = localStorage.getItem('altug_v2_model') || 'gemini-3.8-flash';
     return ['gemini-3.8-pro', 'gemini-2.5-flash', 'gemini-2.5-pro'].includes(saved) ? 'gemini-3.8-flash' : saved;
   });
   const [v2ApiKey, setV2ApiKey] = useState(() => localStorage.getItem('altug_v2_api_key') || '');
@@ -90,6 +90,12 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
     }
   };
 
+  const buildAiPayload = () => {
+    const key = getSavedApiKey();
+    return key
+      ? { api_key: key, provider: v2Provider, model_name: v2Model }
+      : {};
+  };
   const handleSaveV2Ai = (nextProvider, nextModel, nextKey) => {
     setV2Provider(nextProvider);
     setV2Model(nextModel);
@@ -114,7 +120,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
         const res = await fetch('/api/kp/oral/translate', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ data: oralCase, target_language: newLang, api_key: getSavedApiKey(), provider: v2Provider, model_name: v2Model }),
+          body: JSON.stringify({ data: oralCase, target_language: newLang, ...buildAiPayload() }),
         });
         const d = await res.json();
         if (d.success && d.case) {
@@ -126,7 +132,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
         const res = await fetch('/api/kp/practical/translate', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ data: pracScenario, target_language: newLang, api_key: getSavedApiKey(), provider: v2Provider, model_name: v2Model }),
+          body: JSON.stringify({ data: pracScenario, target_language: newLang, ...buildAiPayload() }),
         });
         const d = await res.json();
         if (d.success && d.scenario) {
@@ -207,16 +213,17 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
           custom_topic: oralTopic,
           doc_id: docId || null,
           language: examLang,
-          api_key: getSavedApiKey(),
-          provider: v2Provider,
-          model_name: v2Model,
+          ...buildAiPayload(),
         }),
       });
       const data = await res.json();
       if (data.success && data.case) {
         setOralCase(data.case);
         setOralStep('prep');
-        if (data.case.ai_error) setErrorMsg(`Gemini API Hatası (Demo moda geçildi): ${data.case.ai_error}`);
+        if (data.case.ai_error) {
+          setErrorMsg(`Gemini API Hatası (Demo moda geçildi): ${data.case.ai_error}`);
+          if (!getSavedApiKey()) setShowAiPanel(true);
+        }
       } else {
         setErrorMsg(data.detail || 'Sözlü vaka oluşturulamadı.');
       }
@@ -240,9 +247,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
           user_answers: oralAnswers,
           user_summary: oralSummary,
           language: examLang,
-          api_key: getSavedApiKey(),
-          provider: v2Provider,
-          model_name: v2Model,
+          ...buildAiPayload(),
         }),
       });
       const data = await res.json();
@@ -280,15 +285,16 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
           custom_topic: pracTopic,
           doc_id: docId || null,
           language: examLang,
-          api_key: getSavedApiKey(),
-          provider: v2Provider,
-          model_name: v2Model,
+          ...buildAiPayload(),
         }),
       });
       const data = await res.json();
       if (data.success && data.scenario) {
         setPracScenario(data.scenario);
-        if (data.scenario.ai_error) setErrorMsg(`Gemini API Hatası (Demo moda geçildi): ${data.scenario.ai_error}`);
+        if (data.scenario.ai_error) {
+          setErrorMsg(`Gemini API Hatası (Demo moda geçildi): ${data.scenario.ai_error}`);
+          if (!getSavedApiKey()) setShowAiPanel(true);
+        }
       } else {
         setErrorMsg(data.detail || 'Pratik senaryo oluşturulamadı.');
       }
@@ -311,9 +317,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
           scenario_data: pracScenario,
           user_actions: pracActions,
           language: examLang,
-          api_key: getSavedApiKey(),
-          provider: v2Provider,
-          model_name: v2Model,
+          ...buildAiPayload(),
         }),
       });
       const data = await res.json();
