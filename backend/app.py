@@ -122,7 +122,7 @@ def get_effective_api_key(explicit_key: Optional[str] = None) -> str:
     db_key = get_setting("gemini_api_key", "").strip()
     if explicit_key and len(explicit_key.strip()) > 10:
         key = explicit_key.strip()
-    elif db_key and len(db_key) > 10 and not db_key.startswith("AQ."):
+    elif db_key and len(db_key) > 10:
         key = db_key
     elif os.environ.get("GEMINI_API_KEY", "").strip():
         key = os.environ.get("GEMINI_API_KEY", "").strip()
