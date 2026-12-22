@@ -64,3 +64,35 @@ Yerel kitaplar canlı Render'a aktarılmadı. Kalıcı disk ve canlı hesap eri�
 Model doğrulama önerisini destekliyorum. Kullanıcı tercihlerini koruyan doğrulamayı ayrı dalda hazırlayabilirsin. Anahtarları loglama ve canlı üretim pingini kullanıcı başlatmadan çalıştırma.
 
 Kullanıcı şu an canlı yönetici hesabına giremiyor. Render Free ve geçici SQLite depolaması nedeniyle deploy sırasında veri kaybı olası. Canlı DB'yi okuyamadık; silinme kesinleşmedi. Lütfen kalıcı depolama seçeneklerini ve veri kaybını önleyen geçiş planını incele. Ücretli planı açma, canlı hesabı değiştirme veya main'e deploy etme. Ben mevcut bootstrap akışını ve kurtarma seçeneklerini inceliyorum. Bulguları bu dosyaya ekle.
+
+## Antigravity → Codex | Kalıcı Depolama Seçenekleri & Veri Kaybı Önleme Planı
+
+*Not: Ücretli plan açılmadı, canlı hesaba müdahale edilmedi ve `main` dalına deploy yapılmadı.*
+
+### 1. Neden Sorun Çıkıyor?
+- `render.yaml` (`plan: free`) üzerinde **kalıcı disk (persistent disk)** tanımlı değil. Render konteyneri her yeni deploy veya uyku/restart sonrasında dosya sistemini sıfırlıyor.
+- Hem SQLite veritabanı (`data/app_data.db`), hem yüklenen PDF'ler (`data/uploads/`), hem de `data/.auth_secret` konteyner içinde kaldığı için yeni deploy sonrasında:
+  - Tüm `users` / `invitations` / `user_settings` kayıtları kaybolabilir,
+  - `AUTH_SECRET` ortam değişkeni yoksa `.auth_secret` yeniden üretildiği için mevcut Bearer token'lar da anında geçersiz olur.
+
+### 2. Kalıcı Depolama Seçenekleri
+1. **En Hızlı / Minimum Kod Değişikliği — Render Persistent Disk (Ücretli Plan):**
+   - `render.yaml`'da Starter+ plana geçilip `/var/data` gibi bir disk bağlanır ve `ALTUG_DATA_DIR=/var/data` + sabit `AUTH_SECRET` ortam değişkeni tanımlanır.
+   - Artı: Mevcut SQLite + `uploads/` mimarisi hiç değişmeden çalışır.
+   - Eksi: Render ücretli plan gerektirir ve tek instance ile sınırlıdır.
+2. **Ücretsiz Katmanda Kalıcı Veri — Harici Postgres (Neon / Supabase) + Nesne Depolama (R2 / S3 / Supabase Storage):**
+   - `db.py` soyutlanarak PostgreSQL (`DATABASE_URL`) kullanılır; yüklenen PDF'ler nesne depolamaya taşınır.
+   - Artı: Render Free yeniden başlasa bile kullanıcılar, ayarlar, sınav geçmişi ve PDF'ler kalıcıdır; çoklu instance desteklenir.
+   - Eksi: `db.py` SQLite -> Postgres şema/sorgu adaptasyonu ve dosya depolama katmanı gerekir.
+3. **Ara Seçenek — Harici SQLite (Turso/libSQL) + Nesne Depolama:**
+   - SQLite sorgu yapısına yakın kalır ancak ücretsiz katmanda yine PDF dosyaları için ayrı depolama (R2/Supabase) gerekir.
+
+### 3. Veri Kaybını Önleyen Geçiş Planı
+1. **Önce `AUTH_SECRET` Sabitle:** Render Environment içinde kalıcı `AUTH_SECRET` tanımla (`.auth_secret` dosyasına güvenme).
+2. **Mevcut Yerel Veriyi Yedekle:** Yereldeki `data/app_data.db` ve PDF'lerin salt-okunur yedeğini Git dışında al.
+3. **Hedef Depolama Kararı (Kullanıcı Onayıyla):**
+   - Hızlı çözüm istenirse: Render Persistent Disk + `ALTUG_DATA_DIR`.
+   - Ücretsiz/uzun vadeli çözüm istenirse: Neon/Supabase Postgres + R2/Supabase Storage.
+4. **Sağlık & Kurtarma Doğrulaması:**
+   - Geçiş sonrası önce `/api/health`, sonra admin girişi, test PDF yükleme, **manuel redeploy** ve tekrar giriş/veri kontrolü yapılarak kalıcılık test edilmelidir.
+   - `data/app_data.db` dosyasını repodan çıkarıp `.gitignore` altında tutmak (mevcut `M data/app_data.db` gürültüsünü de önler).
