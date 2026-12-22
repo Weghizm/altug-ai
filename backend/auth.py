@@ -104,13 +104,14 @@ def verify_password(password: str, stored_hash: str) -> bool:
         return False
 
 
-def create_access_token(user_id: str, username: str, ttl_seconds: int = TOKEN_TTL_SECONDS) -> str:
+def create_access_token(user_id: str, username: str, ttl_seconds: int = TOKEN_TTL_SECONDS, token_version: int = 0) -> str:
     now = int(time.time())
     payload = {
         "sub": user_id,
         "username": username,
         "iat": now,
         "exp": now + ttl_seconds,
+        "ver": token_version,
     }
     payload_b64 = _b64url_encode(json.dumps(payload, separators=(",", ":"), ensure_ascii=False).encode("utf-8"))
     sig = hmac.new(_get_auth_secret(), payload_b64.encode("ascii"), hashlib.sha256).digest()
@@ -154,7 +155,7 @@ def get_current_user(
             headers={"WWW-Authenticate": "Bearer"},
         )
     user = get_user_by_id(payload["sub"])
-    if not user or user["status"] != "approved":
+    if not user or user["status"] != "approved" or payload.get("ver", 0) != user["token_version"]:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Kullanıcı bulunamadı.",

@@ -4,6 +4,7 @@ import uuid
 import io
 import hmac
 import sqlite3
+import db
 import admin_store
 from xml.sax.saxutils import escape
 from typing import List, Optional, Literal
@@ -207,7 +208,7 @@ def register(req: AuthRequest, request: Request = None):
         raise HTTPException(status_code=409, detail="Username already exists.")
     if user["status"] == "pending":
         return {"success": True, "pending": True}
-    token = create_access_token(user_id=user["id"], username=user["username"])
+    token = create_access_token(user_id=user["id"], username=user["username"], token_version=user["token_version"])
     return {"success": True, "token": token, "user": user}
 
 @app.post("/api/auth/login")
@@ -224,12 +225,40 @@ def login(req: AuthRequest, request: Request = None):
     user = get_user_by_id(user_record["id"])
     if user["status"] != "approved":
         raise HTTPException(status_code=403, detail="Üyelik onay bekliyor veya engellendi.")
-    token = create_access_token(user_id=user["id"], username=user["username"])
+    token = create_access_token(user_id=user["id"], username=user["username"], token_version=user["token_version"])
     return {"success": True, "token": token, "user": user}
 
 @app.get("/api/auth/me")
 def get_me(current_user: dict = Depends(get_current_user)):
     return {"user": current_user}
+
+
+class PasswordChange(BaseModel):
+    current_password: str = Field(max_length=128)
+    new_password: str = Field(min_length=10, max_length=128)
+
+
+@app.post("/api/auth/change-password")
+def change_password(req: PasswordChange, current_user: dict = Depends(get_current_user)):
+    check_auth_rate_limit("password-change", current_user["id"], 5, 600)
+    record = get_user_with_password_by_username(current_user["username"])
+    if not record or not verify_password(req.current_password, record["password_hash"]):
+        raise HTTPException(status_code=403, detail="Mevcut parola hatalı.")
+    if req.current_password == req.new_password:
+        raise HTTPException(status_code=400, detail="Yeni parola farklı olmalıdır.")
+    new_hash = hash_password(req.new_password)
+    conn = db.get_db_connection()
+    try:
+        result = conn.execute("UPDATE users SET password_hash = ?, token_version = token_version + 1 "
+                              "WHERE id = ? AND password_hash = ?",
+                              (new_hash, current_user["id"], record["password_hash"]))
+        if result.rowcount != 1:
+            raise HTTPException(status_code=409, detail="Hesap değişti. Tekrar giriş yapın.")
+        conn.commit()
+    finally:
+        conn.close()
+    reset_auth_rate_limit("password-change", current_user["id"])
+    return {"success": True}
 
 
 def require_admin(current_user: dict = Depends(get_current_user)):

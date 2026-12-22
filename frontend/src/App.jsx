@@ -374,7 +374,7 @@ export default function App() {
         )}
 
         {/* 0. SEKME: RP STUTTGART ATA KENNTNISPRÜFUNG MERKEZİ */}
-        {activeTab === 'admin' && currentUser?.role === 'admin' && <AdminPanel />}
+        {activeTab === 'admin' && currentUser?.role === 'admin' && <AdminPanel onLogout={handleLogout} />}
         {activeTab === 'kp' && (
           <KenntnispruefungHub
             lang={lang}

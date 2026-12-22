@@ -9,5 +9,6 @@ test_*.pdf
 data/
 .venv/
 .test-runtime/
+.local-data/
 frontend/dist/
 altug-ai-main/

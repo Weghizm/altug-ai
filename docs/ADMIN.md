@@ -12,6 +12,11 @@ Mevcut bir hesabı yönetici yapmak için sunucuda, uygulamanın aynı
 `python backend/promote_admin.py --username HESAP` ile önizleyin.
 Doğru hesabı doğruladıktan sonra `--apply` ekleyin.
 
+Boş bir kurulumda sunucuda `python backend/create_admin.py --username altug`
+komutu ilk yöneticiyi oluşturur ve parolayı gizli olarak iki kez ister.
+Uygulamanın kullandığı `ALTUG_DATA_DIR` diziniyle çalıştırın. Bu komut
+mevcut yönetici varsa çalışmaz. Parola Git'e eklenmez.
+
 ## Üyelik yönetimi
 
 Yönetici girişinde menüde Admin görünür. Üyeleri onaylayabilir, engelleyebilir,
@@ -37,6 +42,8 @@ hız sınırlama altyapısı gerekir. Yönetici işlemleri `admin_audit` tablosu
 kaydedilir. Kullanıcıların parola veya sağlayıcı anahtarları panelde gösterilmez.
 
 ## Test
+
+Yönetici panelinden parola değiştirildiğinde eski oturumların tamamı geçersiz olur.
 
 `python -m unittest discover -s tests -v` ve
 `python -m unittest discover -s backend -p test_auth_isolation.py -v`

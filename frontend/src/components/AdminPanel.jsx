@@ -10,13 +10,16 @@ async function request(path, options = {}) {
   return data;
 }
 
-export default function AdminPanel() {
+export default function AdminPanel({ onLogout }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [code, setCode] = useState('');
   const [hours, setHours] = useState(24);
   const [uses, setUses] = useState(1);
   const [busy, setBusy] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
 
   async function load() {
     setData(await request('/overview'));
@@ -40,6 +43,22 @@ export default function AdminPanel() {
       setCode(result.code);
     });
   }
+  async function changePassword(e) {
+    e.preventDefault();
+    if (newPassword !== confirmPassword) { setError('Yeni parolalar eşleşmiyor.'); return; }
+    setBusy(true);
+    setError('');
+    try {
+      const res = await apiFetch('/api/auth/change-password', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ current_password: currentPassword, new_password: newPassword })
+      });
+      const result = await res.json();
+      if (!res.ok) throw new Error(typeof result.detail === 'string' ? result.detail : 'Parola değiştirilemedi.');
+      onLogout();
+    } catch (e) { setError(e.message); }
+    finally { setBusy(false); }
+  }
   const button = 'rounded-lg bg-indigo-600 px-3 py-2 text-sm text-white disabled:opacity-50';
   const box = 'rounded-2xl border border-slate-800 bg-slate-900 p-4 space-y-3';
   return (
@@ -47,6 +66,20 @@ export default function AdminPanel() {
       <h1 className="text-2xl font-bold">Yönetici paneli</h1>
       {error && <p role="alert" className="text-red-300">{error}</p>}
       {!data && <p>Veriler yükleniyor...</p>}
+      <details className={box}>
+        <summary className="cursor-pointer">Yönetici parolasını değiştir</summary>
+        <form onSubmit={changePassword} className="space-y-2">
+          {[[currentPassword, setCurrentPassword, 'Mevcut parola'], [newPassword, setNewPassword, 'Yeni parola'],
+            [confirmPassword, setConfirmPassword, 'Yeni parola tekrar']].map(([value, setter, label], index) => (
+            <label key={label} className="block text-sm">{label}
+              <input type="password" required minLength={index ? 10 : 1} maxLength={128}
+                autoComplete={index ? 'new-password' : 'current-password'} value={value}
+                onChange={e => setter(e.target.value)} className="block bg-slate-800 rounded p-2 w-full" />
+            </label>
+          ))}
+          <button className={button} disabled={busy}>Parolayı değiştir ve çıkış yap</button>
+        </form>
+      </details>
       {data && <>
         <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
           {Object.entries({ 'Toplam üye': data.stats.users, 'Onay bekleyen': data.stats.pending,

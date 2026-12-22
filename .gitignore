@@ -13,3 +13,4 @@ data/*.db-*
 
 .test-runtime/
 data/.auth_secret
+.local-data/

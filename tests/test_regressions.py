@@ -225,6 +225,19 @@ class ApiTests(unittest.TestCase):
             self.assertEqual(admin.delete("/api/admin/invitations/" + invitation["id"]).status_code, 200)
             self.assertEqual(admin.patch("/api/admin/users/" + setup.json()["user"]["id"], json={"status": "blocked"}).status_code, 403)
 
+    def test_password_change_invalidates_existing_sessions(self):
+        username = db.get_user_by_id(self.user_id)["username"]
+        response = self.client.post("/api/auth/change-password", json={
+            "current_password": "test-password-123", "new_password": "new-strong-password-123"})
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(self.client.get("/api/auth/me").status_code, 401)
+        client = TestClient(app.app)
+        self.assertEqual(client.post("/api/auth/login", json={"username": username, "password": "test-password-123"}).status_code, 401)
+        login = client.post("/api/auth/login", json={"username": username, "password": "new-strong-password-123"})
+        self.assertEqual(login.status_code, 200, login.text)
+        client.headers["Authorization"] = "Bearer " + login.json()["token"]
+        self.assertEqual(client.get("/api/auth/me").status_code, 200)
+
 
 if __name__ == "__main__":
     unittest.main()
