@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Lock, User, LogIn, UserPlus, AlertCircle, ShieldCheck } from 'lucide-react';
+import { Lock, User, LogIn, UserPlus, AlertCircle, Stethoscope } from 'lucide-react';
 import { apiFetch, setAuthToken, setAuthUser } from '../api';
 
 export default function AuthScreen({ onAuthenticated }) {
@@ -41,8 +41,8 @@ export default function AuthScreen({ onAuthenticated }) {
     <div className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-4">
       <div className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-2xl">
         <div className="flex items-center gap-3 mb-6">
-          <div className="w-10 h-10 rounded-xl bg-indigo-600/20 border border-indigo-500/30 flex items-center justify-center text-indigo-400">
-            <ShieldCheck className="w-6 h-6" />
+          <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-teal-500 via-blue-600 to-indigo-600 flex items-center justify-center shadow-lg shadow-teal-500/20 text-white">
+            <Stethoscope className="w-6 h-6" />
           </div>
           <div>
             <h1 className="text-xl font-bold text-white">Sınav Asistanı</h1>
