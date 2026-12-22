@@ -49,13 +49,18 @@ async def _call_gemini_json(
         },
     }
 
+    headers = {
+        "Content-Type": "application/json",
+        "x-goog-api-key": api_key.strip(),
+    }
+
     last_error = ""
     async with httpx.AsyncClient(timeout=90.0) as client:
         for model in candidate_models:
-            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
             for attempt in range(2):
                 try:
-                    resp = await client.post(url, json=payload)
+                    resp = await client.post(url, headers=headers, json=payload)
                     if resp.status_code == 200:
                         data = resp.json()
                         candidates = data.get("candidates", [])
