@@ -60,7 +60,8 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
     groq: [
       { id: 'llama-3.3-70b-versatile', label: 'Llama 3.3 70B Versatile (Önerilen)' },
       { id: 'llama-3.1-8b-instant', label: 'Llama 3.1 8B Instant (Ultra Hızlı)' },
-      { id: 'qwen-qwq-32b', label: 'Qwen QwQ 32B' },
+      { id: 'meta-llama/llama-4-scout-17b-16e-instruct', label: 'Llama 4 Scout 17B' },
+      { id: 'qwen/qwen3-32b', label: 'Qwen 3 32B' },
     ],
     openrouter: [
       { id: 'meta-llama/llama-3.3-70b-instruct:free', label: 'Llama 3.3 70B (Free)' },

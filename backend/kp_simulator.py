@@ -55,8 +55,8 @@ async def _call_openai_compat_json(
         "Content-Type": "application/json",
         "Authorization": f"Bearer {api_key.strip()}",
     }
-    last_error = ""
-    async with httpx.AsyncClient(timeout=90.0) as client:
+    errors: List[str] = []
+    async with httpx.AsyncClient(timeout=45.0) as client:
         for model in candidate_models:
             payload = {
                 "model": model,
@@ -68,7 +68,7 @@ async def _call_openai_compat_json(
                     {"role": "user", "content": prompt},
                 ],
                 "temperature": temperature,
-                "max_tokens": 4096,
+                "max_tokens": 3500,
             }
             for attempt in range(2):
                 try:
@@ -81,16 +81,16 @@ async def _call_openai_compat_json(
                             if raw and raw.strip():
                                 return _extract_json(raw)
                     elif resp.status_code in (429, 503):
-                        last_error = f"HTTP {resp.status_code} ({model})"
-                        await asyncio.sleep(1.5 * (attempt + 1))
+                        errors.append(f"{model}: HTTP {resp.status_code}")
+                        await asyncio.sleep(1.2)
                         continue
                     else:
-                        last_error = f"HTTP {resp.status_code} ({model}): {resp.text[:250]}"
+                        errors.append(f"{model}: HTTP {resp.status_code} {resp.text[:140]}")
                         break
                 except Exception as exc:
-                    last_error = str(exc)
-                    await asyncio.sleep(1.0)
-    raise RuntimeError(f"LLM API hatası: {last_error}")
+                    errors.append(f"{model}: {str(exc)[:100]}")
+                    await asyncio.sleep(0.8)
+    raise RuntimeError("LLM API hatası: " + " | ".join(errors[-3:]))
 
 
 async def _call_gemini_json(
@@ -109,7 +109,12 @@ async def _call_gemini_json(
             prompt, api_key, "https://integrate.api.nvidia.com/v1/chat/completions", models, temperature
         )
     if active_provider == "groq":
-        models = [m for m in [clean_model, "llama-3.3-70b-versatile", "llama-3.1-8b-instant", "qwen-qwq-32b"] if m]
+        if clean_model.startswith("gemini-") or clean_model == "qwen-qwq-32b":
+            clean_model = ""
+        models = []
+        for m in [clean_model, "llama-3.3-70b-versatile", "llama-3.1-8b-instant", "meta-llama/llama-4-scout-17b-16e-instruct", "qwen/qwen3-32b"]:
+            if m and m not in models:
+                models.append(m)
         return await _call_openai_compat_json(
             prompt, api_key, "https://api.groq.com/openai/v1/chat/completions", models, temperature
         )
