@@ -120,12 +120,17 @@ def get_effective_api_key(explicit_key: Optional[str] = None) -> str:
     """
     key = ""
     db_key = get_setting("gemini_api_key", "").strip()
+    env_key = (
+        os.environ.get("GEMINI_API_KEY", "").strip()
+        or os.environ.get("GROQ_API_KEY", "").strip()
+        or os.environ.get("API_KEY", "").strip()
+    )
     if explicit_key and len(explicit_key.strip()) > 10:
         key = explicit_key.strip()
     elif db_key and len(db_key) > 10:
         key = db_key
-    elif os.environ.get("GEMINI_API_KEY", "").strip():
-        key = os.environ.get("GEMINI_API_KEY", "").strip()
+    elif env_key:
+        key = env_key
     return key.strip().strip('"').strip("'")
 
 def get_effective_model_name(explicit_model: Optional[str] = None) -> str:

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'altug-ai-cache-v20';
+const CACHE_NAME = 'altug-ai-cache-v21';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();

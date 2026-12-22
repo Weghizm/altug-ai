@@ -114,6 +114,9 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
       localStorage.setItem('altug_v2_model', nextModel);
       if (nextKey.trim()) {
         localStorage.setItem('altug_v2_api_key', nextKey.trim());
+      } else {
+        localStorage.removeItem('altug_v2_api_key');
+        localStorage.removeItem('altug_gemini_api_key');
       }
     } catch {}
   };
