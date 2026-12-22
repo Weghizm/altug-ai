@@ -106,7 +106,7 @@ async def _discover_openai_models(base_url: str, api_key: str) -> List[str]:
                 # Ses/güvenlik modellerini ele, büyük sohbet modellerini öne al
                 chat_ids = [
                     mid for mid in ids
-                    if not any(x in mid.lower() for x in ("whisper", "tts", "guard", "embed", "moderation"))
+                    if not any(x in mid.lower() for x in ("whisper", "tts", "orpheus", "canopylabs", "guard", "embed", "moderation", "safeguard"))
                 ]
                 chat_ids.sort(key=lambda x: (0 if "70b" in x.lower() or "120b" in x.lower() or "large" in x.lower() else (1 if "32b" in x.lower() or "72b" in x.lower() else 2), x))
                 return chat_ids[:5]
