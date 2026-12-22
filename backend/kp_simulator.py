@@ -128,14 +128,16 @@ async def _call_gemini_json(
     if clean_model in ("gemini-3.8-pro", "gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.0-flash"):
         clean_model = "gemini-3.8-flash"
     candidate_models: List[str] = []
-    for m in [clean_model, "gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-helium", "gemini-3-flash-preview"]:
+    for m in [clean_model, "gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-3.6-flash"]:
         if m and m not in candidate_models:
             candidate_models.append(m)
+    candidate_models = candidate_models[:3]
 
     payload = {
         "contents": [{"parts": [{"text": prompt}]}],
         "generationConfig": {
             "temperature": temperature,
+            "maxOutputTokens": 2600,
             "responseMimeType": "application/json",
         },
     }
@@ -146,30 +148,27 @@ async def _call_gemini_json(
     }
 
     errors: List[str] = []
-    async with httpx.AsyncClient(timeout=90.0) as client:
+    async with httpx.AsyncClient(timeout=35.0) as client:
         for model in candidate_models:
             url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-            for attempt in range(2):
-                try:
-                    resp = await client.post(url, headers=headers, json=payload)
-                    if resp.status_code == 200:
-                        data = resp.json()
-                        candidates = data.get("candidates", [])
-                        if candidates:
-                            parts = candidates[0].get("content", {}).get("parts", [])
-                            raw = "".join(p.get("text", "") for p in parts)
-                            if raw.strip():
-                                return _extract_json(raw)
-                    elif resp.status_code in (429, 503):
-                        errors.append(f"{model}: HTTP {resp.status_code}")
-                        await asyncio.sleep(1.5 * (attempt + 1))
-                        continue
-                    else:
-                        errors.append(f"{model}: HTTP {resp.status_code} {resp.text[:140]}")
-                        break
-                except Exception as exc:
-                    errors.append(f"{model}: {str(exc)[:100]}")
-                    await asyncio.sleep(1.0)
+            try:
+                resp = await client.post(url, headers=headers, json=payload)
+                if resp.status_code == 200:
+                    data = resp.json()
+                    candidates = data.get("candidates", [])
+                    if candidates:
+                        parts = candidates[0].get("content", {}).get("parts", [])
+                        raw = "".join(p.get("text", "") for p in parts)
+                        if raw.strip():
+                            return _extract_json(raw)
+                elif resp.status_code in (429, 503):
+                    errors.append(f"{model}: HTTP {resp.status_code}")
+                    await asyncio.sleep(0.8)
+                    continue
+                else:
+                    errors.append(f"{model}: HTTP {resp.status_code} {resp.text[:140]}")
+            except Exception as exc:
+                errors.append(f"{model}: {str(exc)[:100]}")
     raise RuntimeError("Gemini API hatası: " + " | ".join(errors[-3:]))
 
 
@@ -239,7 +238,7 @@ Schreibe KEINE kurze Zusammenfassung, sondern eine ausführliche, realitätsnahe
 - Absatz 4 (Interdisziplinärer Teamkonflikt): Eine realistische Stress- und Konfliktsituation zwischen ATA und OTA (z.B. Personalmangel, konkurrierende Erwartungen beim sterilen Tisch vs. Narkoseeinleitung).
 - Absatz 5 (Hygiene- & Arbeitsrechtsvorfall): Eine konkrete Beobachtung im OP (z.B. fehlende Händedesinfektion vor Materialkontakt, unsteriles Arbeiten oder Nadelstichverletzung) inklusive arbeitsrechtlichem Kontext (z.B. wiederholte Verstöße, Abmahnung, ordentliche/außerordentliche Kündigung).
 
-Erstelle dazu 8 bis 10 konkrete LEITFRAGEN / IMPULSFRAGEN über die 5 Kompetenzbereiche (KB1, KB2, KB5, KB6, KB8 — mehrere Fragen pro KB sind ausdrücklich erwünscht, jede Frage mit eigener eindeutiger "id" wie "q1", "q2", ...).
+Erstelle dazu 6 bis 7 konkrete LEITFRAGEN / IMPULSFRAGEN über die 5 Kompetenzbereiche (KB1, KB2, KB5, KB6, KB8 — jede Frage mit eigener eindeutiger "id" wie "q1", "q2", ... und prägnanter Musterlösung in 2-3 Sätzen).
 
 {focus_note}
 {f"GEWÜNSCHTES FALLTHEMA / EINGRIFF (STRENG BEACHTEN): {custom_topic}" if custom_topic.strip() else "Wähle einen abwechslungsreichen, zufälligen ATA-Prüfungsfall (z.B. Viszeral, Gefäß, Ortho, Gyn/Sectio, HNO oder Ambulant)."}

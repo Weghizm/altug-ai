@@ -90,6 +90,15 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
     }
   };
 
+  const safeJson = async (res) => {
+    const text = await res.text();
+    try {
+      return JSON.parse(text);
+    } catch {
+      throw new Error(`Sunucu yanıtı (${res.status}): ${text.slice(0, 120)}`);
+    }
+  };
+
   const buildAiPayload = () => {
     const key = getSavedApiKey();
     return key
@@ -122,7 +131,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ data: oralCase, target_language: newLang, ...buildAiPayload() }),
         });
-        const d = await res.json();
+        const d = await safeJson(res);
         if (d.success && d.case) {
           setOralCase(d.case);
           if (d.case.ai_error) setErrorMsg(`AI Çeviri Uyarısı: ${d.case.ai_error}`);
@@ -134,7 +143,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ data: pracScenario, target_language: newLang, ...buildAiPayload() }),
         });
-        const d = await res.json();
+        const d = await safeJson(res);
         if (d.success && d.scenario) {
           setPracScenario(d.scenario);
           if (d.scenario.ai_error) setErrorMsg(`AI Çeviri Uyarısı: ${d.scenario.ai_error}`);
@@ -162,7 +171,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
   const fetchCurriculum = async () => {
     try {
       const res = await fetch('/api/kp/curriculum');
-      const data = await res.json();
+      const data = await safeJson(res);
       if (data.success) {
         setCurriculum(data.curriculum);
         setProgress(data.progress);
@@ -216,7 +225,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
           ...buildAiPayload(),
         }),
       });
-      const data = await res.json();
+      const data = await safeJson(res);
       if (data.success && data.case) {
         setOralCase(data.case);
         setOralStep('prep');
@@ -250,7 +259,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
           ...buildAiPayload(),
         }),
       });
-      const data = await res.json();
+      const data = await safeJson(res);
       if (data.success && data.evaluation) {
         setOralResult(data.evaluation);
         setOralStep('result');
@@ -288,7 +297,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
           ...buildAiPayload(),
         }),
       });
-      const data = await res.json();
+      const data = await safeJson(res);
       if (data.success && data.scenario) {
         setPracScenario(data.scenario);
         if (data.scenario.ai_error) {
@@ -320,7 +329,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
           ...buildAiPayload(),
         }),
       });
-      const data = await res.json();
+      const data = await safeJson(res);
       if (data.success && data.evaluation) {
         setPracResult(data.evaluation);
         fetchCurriculum();
