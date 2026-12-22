@@ -124,14 +124,14 @@ async def _call_gemini_json(
             prompt, api_key, "https://api.openai.com/v1/chat/completions", models, temperature
         )
 
-    clean_model = clean_model or "gemini-3.8-flash"
+    clean_model = clean_model or "gemini-3.5-flash-lite"
     if clean_model in ("gemini-3.8-pro", "gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.0-flash"):
-        clean_model = "gemini-3.8-flash"
+        clean_model = "gemini-3.5-flash-lite"
     candidate_models: List[str] = []
-    for m in [clean_model, "gemini-3.8-flash", "gemini-helium", "gemini-3.5-flash-lite"]:
+    for m in [clean_model, "gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.8-flash", "gemini-3-flash-preview"]:
         if m and m not in candidate_models:
             candidate_models.append(m)
-    candidate_models = candidate_models[:4]
+    candidate_models = candidate_models[:5]
 
     payload = {
         "contents": [{"parts": [{"text": prompt}]}],
@@ -148,27 +148,33 @@ async def _call_gemini_json(
     }
 
     errors: List[str] = []
-    async with httpx.AsyncClient(timeout=35.0) as client:
+    async with httpx.AsyncClient(timeout=28.0) as client:
         for model in candidate_models:
             url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-            try:
-                resp = await client.post(url, headers=headers, json=payload)
-                if resp.status_code == 200:
-                    data = resp.json()
-                    candidates = data.get("candidates", [])
-                    if candidates:
-                        parts = candidates[0].get("content", {}).get("parts", [])
-                        raw = "".join(p.get("text", "") for p in parts)
-                        if raw.strip():
-                            return _extract_json(raw)
-                elif resp.status_code in (429, 503):
-                    errors.append(f"{model}: HTTP {resp.status_code}")
-                    await asyncio.sleep(0.8)
-                    continue
-                else:
-                    errors.append(f"{model}: HTTP {resp.status_code} {resp.text[:140]}")
-            except Exception as exc:
-                errors.append(f"{model}: {str(exc)[:100]}")
+            for attempt in range(2):
+                try:
+                    resp = await client.post(url, headers=headers, json=payload)
+                    if resp.status_code == 200:
+                        data = resp.json()
+                        candidates = data.get("candidates", [])
+                        if candidates:
+                            parts = candidates[0].get("content", {}).get("parts", [])
+                            raw = "".join(p.get("text", "") for p in parts)
+                            if raw.strip():
+                                return _extract_json(raw)
+                    elif resp.status_code == 503 and attempt == 0:
+                        errors.append(f"{model}: HTTP 503")
+                        await asyncio.sleep(1.2)
+                        continue
+                    elif resp.status_code in (429, 503):
+                        errors.append(f"{model}: HTTP {resp.status_code}")
+                        break
+                    else:
+                        errors.append(f"{model}: HTTP {resp.status_code} {resp.text[:140]}")
+                        break
+                except Exception as exc:
+                    errors.append(f"{model}: {str(exc)[:100]}")
+                    break
     raise RuntimeError("Gemini API hatası: " + " | ".join(errors[-3:]))
 
 

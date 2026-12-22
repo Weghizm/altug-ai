@@ -74,8 +74,8 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
 
   const [v2Provider, setV2Provider] = useState(() => localStorage.getItem('altug_v2_provider') || 'gemini');
   const [v2Model, setV2Model] = useState(() => {
-    const saved = localStorage.getItem('altug_v2_model') || 'gemini-3.8-flash';
-    return ['gemini-3.8-pro', 'gemini-2.5-flash', 'gemini-2.5-pro'].includes(saved) ? 'gemini-3.8-flash' : saved;
+    const saved = localStorage.getItem('altug_v2_model') || 'gemini-3.5-flash-lite';
+    return ['gemini-3.8-pro', 'gemini-2.5-flash', 'gemini-2.5-pro'].includes(saved) ? 'gemini-3.5-flash-lite' : saved;
   });
   const [v2ApiKey, setV2ApiKey] = useState(() => localStorage.getItem('altug_v2_api_key') || '');
   const [showAiPanel, setShowAiPanel] = useState(false);
