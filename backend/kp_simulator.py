@@ -93,10 +93,32 @@ async def _call_openai_compat_json(
     raise RuntimeError("LLM API hatası: " + " | ".join(errors[-3:]))
 
 
+async def _discover_openai_models(base_url: str, api_key: str) -> List[str]:
+    """Sağlayıcının /models endpoint'inden aktif ve yetkili sohbet modellerini otomatik keşfeder."""
+    models_url = base_url.replace("/chat/completions", "/models")
+    headers = {"Authorization": f"Bearer {api_key.strip()}"}
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            resp = await client.get(models_url, headers=headers)
+            if resp.status_code == 200:
+                items = resp.json().get("data", [])
+                ids = [m.get("id", "") for m in items if m.get("id")]
+                # Ses/güvenlik modellerini ele, büyük sohbet modellerini öne al
+                chat_ids = [
+                    mid for mid in ids
+                    if not any(x in mid.lower() for x in ("whisper", "tts", "guard", "embed", "moderation"))
+                ]
+                chat_ids.sort(key=lambda x: (0 if "70b" in x.lower() or "120b" in x.lower() or "large" in x.lower() else (1 if "32b" in x.lower() or "72b" in x.lower() else 2), x))
+                return chat_ids[:5]
+    except Exception:
+        pass
+    return []
+
+
 async def _call_gemini_json(
     prompt: str,
     api_key: str,
-    model_name: str = "gemini-3.8-flash",
+    model_name: str = "gemini-3.5-flash-lite",
     temperature: float = 0.4,
     provider: Optional[str] = None,
 ) -> Dict[str, Any]:
@@ -104,19 +126,18 @@ async def _call_gemini_json(
     clean_model = (model_name or "").replace("models/", "").strip()
 
     if active_provider == "nvidia":
-        models = [m for m in [clean_model, "meta/llama-3.3-70b-instruct", "meta/llama-3.1-70b-instruct", "meta/llama-3.1-8b-instruct", "nvidia/llama-3.1-nemotron-70b-instruct", "qwen/qwen2.5-72b-instruct"] if m]
+        discovered = await _discover_openai_models("https://integrate.api.nvidia.com/v1/chat/completions", api_key)
+        models = [m for m in [clean_model, *discovered, "meta/llama-3.3-70b-instruct", "meta/llama-3.1-70b-instruct"] if m and not m.startswith("gemini-")]
         return await _call_openai_compat_json(
-            prompt, api_key, "https://integrate.api.nvidia.com/v1/chat/completions", models, temperature
+            prompt, api_key, "https://integrate.api.nvidia.com/v1/chat/completions", list(dict.fromkeys(models))[:5], temperature
         )
     if active_provider == "groq":
+        discovered = await _discover_openai_models("https://api.groq.com/openai/v1/chat/completions", api_key)
         if clean_model.startswith("gemini-") or clean_model == "qwen-qwq-32b":
             clean_model = ""
-        models = []
-        for m in [clean_model, "llama-3.3-70b-versatile", "llama-3.1-8b-instant", "meta-llama/llama-4-scout-17b-16e-instruct", "qwen/qwen3-32b"]:
-            if m and m not in models:
-                models.append(m)
+        models = [m for m in [clean_model, *discovered, "llama-3.3-70b-versatile", "llama-3.1-8b-instant"] if m]
         return await _call_openai_compat_json(
-            prompt, api_key, "https://api.groq.com/openai/v1/chat/completions", models, temperature
+            prompt, api_key, "https://api.groq.com/openai/v1/chat/completions", list(dict.fromkeys(models))[:5], temperature
         )
     if active_provider == "openrouter":
         models = [m for m in [clean_model, "meta-llama/llama-3.3-70b-instruct:free", "google/gemini-2.5-flash"] if m]
