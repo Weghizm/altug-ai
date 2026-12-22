@@ -29,13 +29,102 @@ def _extract_json(raw_text: str) -> Dict[str, Any]:
     return json.loads(text)
 
 
+def _detect_provider(api_key: str, explicit_provider: Optional[str] = None) -> str:
+    if explicit_provider and explicit_provider in ("nvidia", "gemini", "groq", "openai", "openrouter"):
+        return explicit_provider
+    k = (api_key or "").strip()
+    if k.startswith("nvapi-"):
+        return "nvidia"
+    if k.startswith("gsk_"):
+        return "groq"
+    if k.startswith("sk-or-"):
+        return "openrouter"
+    if k.startswith("sk-"):
+        return "openai"
+    return "gemini"
+
+
+async def _call_openai_compat_json(
+    prompt: str,
+    api_key: str,
+    base_url: str,
+    candidate_models: List[str],
+    temperature: float = 0.4,
+) -> Dict[str, Any]:
+    headers = {
+        "Content-Type": "application/json",
+        "Authorization": f"Bearer {api_key.strip()}",
+    }
+    last_error = ""
+    async with httpx.AsyncClient(timeout=90.0) as client:
+        for model in candidate_models:
+            payload = {
+                "model": model,
+                "messages": [
+                    {
+                        "role": "system",
+                        "content": "Du antwortest AUSSCHLIESSLICH mit gültigem JSON ohne Markdown-Erklärungen.",
+                    },
+                    {"role": "user", "content": prompt},
+                ],
+                "temperature": temperature,
+                "max_tokens": 4096,
+            }
+            for attempt in range(2):
+                try:
+                    resp = await client.post(base_url, headers=headers, json=payload)
+                    if resp.status_code == 200:
+                        data = resp.json()
+                        choices = data.get("choices", [])
+                        if choices:
+                            raw = choices[0].get("message", {}).get("content", "")
+                            if raw and raw.strip():
+                                return _extract_json(raw)
+                    elif resp.status_code in (429, 503):
+                        last_error = f"HTTP {resp.status_code} ({model})"
+                        await asyncio.sleep(1.5 * (attempt + 1))
+                        continue
+                    else:
+                        last_error = f"HTTP {resp.status_code} ({model}): {resp.text[:250]}"
+                        break
+                except Exception as exc:
+                    last_error = str(exc)
+                    await asyncio.sleep(1.0)
+    raise RuntimeError(f"LLM API hatası: {last_error}")
+
+
 async def _call_gemini_json(
     prompt: str,
     api_key: str,
     model_name: str = "gemini-3.8-flash",
     temperature: float = 0.4,
+    provider: Optional[str] = None,
 ) -> Dict[str, Any]:
-    clean_model = (model_name or "gemini-3.8-flash").replace("models/", "").strip()
+    active_provider = _detect_provider(api_key, provider)
+    clean_model = (model_name or "").replace("models/", "").strip()
+
+    if active_provider == "nvidia":
+        models = [m for m in [clean_model, "meta/llama-3.3-70b-instruct", "nvidia/llama-3.1-nemotron-70b-instruct", "qwen/qwen2.5-72b-instruct"] if m]
+        return await _call_openai_compat_json(
+            prompt, api_key, "https://integrate.api.nvidia.com/v1/chat/completions", models, temperature
+        )
+    if active_provider == "groq":
+        models = [m for m in [clean_model, "llama-3.3-70b-versatile", "qwen-qwq-32b"] if m]
+        return await _call_openai_compat_json(
+            prompt, api_key, "https://api.groq.com/openai/v1/chat/completions", models, temperature
+        )
+    if active_provider == "openrouter":
+        models = [m for m in [clean_model, "meta-llama/llama-3.3-70b-instruct:free", "google/gemini-2.5-flash"] if m]
+        return await _call_openai_compat_json(
+            prompt, api_key, "https://openrouter.ai/api/v1/chat/completions", models, temperature
+        )
+    if active_provider == "openai":
+        models = [m for m in [clean_model, "gpt-4o-mini", "gpt-4.1-mini"] if m]
+        return await _call_openai_compat_json(
+            prompt, api_key, "https://api.openai.com/v1/chat/completions", models, temperature
+        )
+
+    clean_model = clean_model or "gemini-3.8-flash"
     candidate_models: List[str] = []
     for m in [clean_model, "gemini-3.8-flash", "gemini-3.8-flash-lite", "gemini-3.8-pro", "gemini-2.5-flash"]:
         if m and m not in candidate_models:
@@ -115,6 +204,7 @@ async def generate_oral_case(
     language: str = "de",
     api_key: str = "",
     model_name: str = "gemini-3.8-flash",
+    provider: Optional[str] = None,
 ) -> Dict[str, Any]:
     if not api_key or len(api_key.strip()) < 10:
         return _mock_oral_case(focus_kb=focus_kb, custom_topic=custom_topic, language=language)
@@ -234,10 +324,11 @@ Antworte AUSSCHLIESSLICH als reines JSON:
 }}"""
 
     try:
-        res = await _call_gemini_json(prompt, api_key=api_key, model_name=model_name, temperature=0.45)
+        res = await _call_gemini_json(prompt, api_key=api_key, model_name=model_name, temperature=0.45, provider=provider)
         res["case_id"] = res.get("case_id") or f"oral-{uuid.uuid4().hex[:8]}"
         res["language"] = language
         res["is_mock"] = False
+        res["provider"] = _detect_provider(api_key, provider)
         return res
     except Exception as exc:
         mock = _mock_oral_case(focus_kb=focus_kb, custom_topic=custom_topic, language=language)
@@ -252,6 +343,7 @@ async def evaluate_oral_exam(
     language: str = "de",
     api_key: str = "",
     model_name: str = "gemini-3.8-flash",
+    provider: Optional[str] = None,
 ) -> Dict[str, Any]:
     if not api_key or len(api_key.strip()) < 10:
         return _mock_evaluate_oral(case_data, user_answers, user_summary, language)
@@ -323,7 +415,7 @@ Antworte AUSSCHLIESSLICH als reines JSON:
 }}"""
 
     try:
-        res = await _call_gemini_json(prompt, api_key=api_key, model_name=model_name, temperature=0.25)
+        res = await _call_gemini_json(prompt, api_key=api_key, model_name=model_name, temperature=0.25, provider=provider)
         grade = float(res.get("overall_grade", 4.0))
         res["overall_grade"] = round(min(6.0, max(1.0, grade)), 1)
         res["passed"] = res["overall_grade"] <= 4.0
@@ -344,6 +436,7 @@ async def generate_practical_scenario(
     language: str = "de",
     api_key: str = "",
     model_name: str = "gemini-3.8-flash",
+    provider: Optional[str] = None,
 ) -> Dict[str, Any]:
     domain = next((d for d in PRACTICAL_DOMAINS if d["id"] == domain_id), PRACTICAL_DOMAINS[0])
     if not api_key or len(api_key.strip()) < 10:
@@ -418,11 +511,12 @@ Antworte AUSSCHLIESSLICH als reines JSON:
 }}"""
 
     try:
-        res = await _call_gemini_json(prompt, api_key=api_key, model_name=model_name, temperature=0.45)
+        res = await _call_gemini_json(prompt, api_key=api_key, model_name=model_name, temperature=0.45, provider=provider)
         res["scenario_id"] = res.get("scenario_id") or f"prac-{uuid.uuid4().hex[:8]}"
         res["domain_id"] = domain["id"]
         res["language"] = language
         res["is_mock"] = False
+        res["provider"] = _detect_provider(api_key, provider)
         return res
     except Exception as exc:
         mock = _mock_practical_scenario(domain, urgency, language, custom_topic=custom_topic)
@@ -436,6 +530,7 @@ async def evaluate_practical_exam(
     language: str = "de",
     api_key: str = "",
     model_name: str = "gemini-3.8-flash",
+    provider: Optional[str] = None,
 ) -> Dict[str, Any]:
     if not api_key or len(api_key.strip()) < 10:
         return _mock_evaluate_practical(scenario_data, user_actions, language)
@@ -489,7 +584,7 @@ Antworte AUSSCHLIESSLICH als reines JSON:
 }}"""
 
     try:
-        res = await _call_gemini_json(prompt, api_key=api_key, model_name=model_name, temperature=0.25)
+        res = await _call_gemini_json(prompt, api_key=api_key, model_name=model_name, temperature=0.25, provider=provider)
         grade = float(res.get("overall_grade", 4.0))
         res["overall_grade"] = round(min(6.0, max(1.0, grade)), 1)
         res["passed"] = res["overall_grade"] <= 4.0
@@ -941,6 +1036,7 @@ async def translate_oral_case(
     target_language: str = "tr",
     api_key: str = "",
     model_name: str = "gemini-3.8-flash",
+    provider: Optional[str] = None,
 ) -> Dict[str, Any]:
     if not case_data:
         return case_data
@@ -974,7 +1070,7 @@ Eingabe-JSON:
 Antworte AUSSCHLIESSLICH mit dem übersetzten reinen JSON-Objekt."""
 
     try:
-        translated = await _call_gemini_json(prompt, api_key=api_key, model_name=model_name, temperature=0.2)
+        translated = await _call_gemini_json(prompt, api_key=api_key, model_name=model_name, temperature=0.2, provider=provider)
         translated["case_id"] = case_data.get("case_id", translated.get("case_id"))
         translated["language"] = target_language
         translated["is_mock"] = False
@@ -990,6 +1086,7 @@ async def translate_practical_scenario(
     target_language: str = "tr",
     api_key: str = "",
     model_name: str = "gemini-3.8-flash",
+    provider: Optional[str] = None,
 ) -> Dict[str, Any]:
     if not scenario_data:
         return scenario_data
@@ -1024,7 +1121,7 @@ Eingabe-JSON:
 Antworte AUSSCHLIESSLICH mit dem übersetzten reinen JSON-Objekt."""
 
     try:
-        translated = await _call_gemini_json(prompt, api_key=api_key, model_name=model_name, temperature=0.2)
+        translated = await _call_gemini_json(prompt, api_key=api_key, model_name=model_name, temperature=0.2, provider=provider)
         translated["scenario_id"] = scenario_data.get("scenario_id", translated.get("scenario_id"))
         translated["domain_id"] = scenario_data.get("domain_id", translated.get("domain_id"))
         translated["urgency"] = scenario_data.get("urgency", translated.get("urgency"))

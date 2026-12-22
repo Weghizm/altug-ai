@@ -1007,6 +1007,8 @@ class KpOralGenerateRequest(BaseModel):
     doc_id: Optional[str] = None
     language: Optional[str] = "de"
     api_key: Optional[str] = None
+    provider: Optional[str] = None
+    model_name: Optional[str] = None
 
 class KpOralEvaluateRequest(BaseModel):
     case_data: dict
@@ -1014,6 +1016,8 @@ class KpOralEvaluateRequest(BaseModel):
     user_summary: Optional[str] = ""
     language: Optional[str] = "de"
     api_key: Optional[str] = None
+    provider: Optional[str] = None
+    model_name: Optional[str] = None
 
 class KpPracticalGenerateRequest(BaseModel):
     domain_id: str = "viszeral_gefaess"
@@ -1022,17 +1026,23 @@ class KpPracticalGenerateRequest(BaseModel):
     doc_id: Optional[str] = None
     language: Optional[str] = "de"
     api_key: Optional[str] = None
+    provider: Optional[str] = None
+    model_name: Optional[str] = None
 
 class KpPracticalEvaluateRequest(BaseModel):
     scenario_data: dict
     user_actions: dict
     language: Optional[str] = "de"
     api_key: Optional[str] = None
+    provider: Optional[str] = None
+    model_name: Optional[str] = None
 
 class KpTranslateRequest(BaseModel):
     data: dict
     target_language: str = "tr"
     api_key: Optional[str] = None
+    provider: Optional[str] = None
+    model_name: Optional[str] = None
 
 @app.get("/api/kp/curriculum")
 def get_kp_curriculum_endpoint():
@@ -1047,7 +1057,7 @@ def get_kp_curriculum_endpoint():
 @app.post("/api/kp/oral/generate")
 async def generate_kp_oral_endpoint(req: KpOralGenerateRequest):
     api_key = get_effective_api_key(req.api_key)
-    model_name = get_effective_model_name()
+    model_name = req.model_name or get_effective_model_name()
     case_data = await generate_oral_case(
         focus_kb=req.focus_kb,
         custom_topic=req.custom_topic or "",
@@ -1055,13 +1065,14 @@ async def generate_kp_oral_endpoint(req: KpOralGenerateRequest):
         language=req.language or "de",
         api_key=api_key,
         model_name=model_name,
+        provider=req.provider,
     )
     return {"success": True, "case": case_data}
 
 @app.post("/api/kp/oral/evaluate")
 async def evaluate_kp_oral_endpoint(req: KpOralEvaluateRequest):
     api_key = get_effective_api_key(req.api_key)
-    model_name = get_effective_model_name()
+    model_name = req.model_name or get_effective_model_name()
     evaluation = await evaluate_oral_exam(
         case_data=req.case_data,
         user_answers=req.user_answers,
@@ -1069,6 +1080,7 @@ async def evaluate_kp_oral_endpoint(req: KpOralEvaluateRequest):
         language=req.language or "de",
         api_key=api_key,
         model_name=model_name,
+        provider=req.provider,
     )
     saved = save_kp_attempt(
         mode="oral",
@@ -1084,7 +1096,7 @@ async def evaluate_kp_oral_endpoint(req: KpOralEvaluateRequest):
 @app.post("/api/kp/practical/generate")
 async def generate_kp_practical_endpoint(req: KpPracticalGenerateRequest):
     api_key = get_effective_api_key(req.api_key)
-    model_name = get_effective_model_name()
+    model_name = req.model_name or get_effective_model_name()
     scenario = await generate_practical_scenario(
         domain_id=req.domain_id,
         urgency=req.urgency or "elective",
@@ -1093,19 +1105,21 @@ async def generate_kp_practical_endpoint(req: KpPracticalGenerateRequest):
         language=req.language or "de",
         api_key=api_key,
         model_name=model_name,
+        provider=req.provider,
     )
     return {"success": True, "scenario": scenario}
 
 @app.post("/api/kp/practical/evaluate")
 async def evaluate_kp_practical_endpoint(req: KpPracticalEvaluateRequest):
     api_key = get_effective_api_key(req.api_key)
-    model_name = get_effective_model_name()
+    model_name = req.model_name or get_effective_model_name()
     evaluation = await evaluate_practical_exam(
         scenario_data=req.scenario_data,
         user_actions=req.user_actions,
         language=req.language or "de",
         api_key=api_key,
         model_name=model_name,
+        provider=req.provider,
     )
     saved = save_kp_attempt(
         mode="practical",
@@ -1121,24 +1135,26 @@ async def evaluate_kp_practical_endpoint(req: KpPracticalEvaluateRequest):
 @app.post("/api/kp/oral/translate")
 async def translate_kp_oral_endpoint(req: KpTranslateRequest):
     api_key = get_effective_api_key(req.api_key)
-    model_name = get_effective_model_name()
+    model_name = req.model_name or get_effective_model_name()
     translated = await translate_oral_case(
         case_data=req.data,
         target_language=req.target_language,
         api_key=api_key,
         model_name=model_name,
+        provider=req.provider,
     )
     return {"success": True, "case": translated}
 
 @app.post("/api/kp/practical/translate")
 async def translate_kp_practical_endpoint(req: KpTranslateRequest):
     api_key = get_effective_api_key(req.api_key)
-    model_name = get_effective_model_name()
+    model_name = req.model_name or get_effective_model_name()
     translated = await translate_practical_scenario(
         scenario_data=req.data,
         target_language=req.target_language,
         api_key=api_key,
         model_name=model_name,
+        provider=req.provider,
     )
     return {"success": True, "scenario": translated}
 

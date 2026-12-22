@@ -42,14 +42,59 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
   const [showModelInResult, setShowModelInResult] = useState(true);
   const [translating, setTranslating] = useState(false);
 
+  // V2 Çoklu Yapay Zeka Sağlayıcı Ayarları (NVIDIA NIM, Gemini, Groq, OpenRouter, OpenAI)
+  const PROVIDER_MODELS = {
+    nvidia: [
+      { id: 'meta/llama-3.3-70b-instruct', label: 'Meta Llama 3.3 70B Instruct (Önerilen)' },
+      { id: 'nvidia/llama-3.1-nemotron-70b-instruct', label: 'NVIDIA Nemotron 70B Instruct' },
+      { id: 'qwen/qwen2.5-72b-instruct', label: 'Qwen 2.5 72B Instruct' },
+      { id: 'mistralai/mistral-large-2-instruct', label: 'Mistral Large 2' },
+    ],
+    gemini: [
+      { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash' },
+      { id: 'gemini-3.8-pro', label: 'Gemini 3.8 Pro' },
+      { id: 'gemini-3.8-flash-lite', label: 'Gemini 3.8 Flash Lite' },
+    ],
+    groq: [
+      { id: 'llama-3.3-70b-versatile', label: 'Llama 3.3 70B Versatile (Hızlı)' },
+      { id: 'qwen-qwq-32b', label: 'Qwen QwQ 32B' },
+    ],
+    openrouter: [
+      { id: 'meta-llama/llama-3.3-70b-instruct:free', label: 'Llama 3.3 70B (Free)' },
+      { id: 'google/gemini-2.5-flash', label: 'Gemini 2.5 Flash (OpenRouter)' },
+    ],
+    openai: [
+      { id: 'gpt-4o-mini', label: 'GPT-4o Mini' },
+      { id: 'gpt-4.1-mini', label: 'GPT-4.1 Mini' },
+    ],
+  };
+
+  const [v2Provider, setV2Provider] = useState(() => localStorage.getItem('altug_v2_provider') || 'nvidia');
+  const [v2Model, setV2Model] = useState(() => localStorage.getItem('altug_v2_model') || 'meta/llama-3.3-70b-instruct');
+  const [v2ApiKey, setV2ApiKey] = useState(() => localStorage.getItem('altug_v2_api_key') || '');
+  const [showAiPanel, setShowAiPanel] = useState(false);
+
   const [errorMsg, setErrorMsg] = useState('');
 
   const getSavedApiKey = () => {
     try {
-      return localStorage.getItem('altug_gemini_api_key') || undefined;
+      return v2ApiKey.trim() || localStorage.getItem('altug_v2_api_key') || localStorage.getItem('altug_gemini_api_key') || undefined;
     } catch {
       return undefined;
     }
+  };
+
+  const handleSaveV2Ai = (nextProvider, nextModel, nextKey) => {
+    setV2Provider(nextProvider);
+    setV2Model(nextModel);
+    setV2ApiKey(nextKey);
+    try {
+      localStorage.setItem('altug_v2_provider', nextProvider);
+      localStorage.setItem('altug_v2_model', nextModel);
+      if (nextKey.trim()) {
+        localStorage.setItem('altug_v2_api_key', nextKey.trim());
+      }
+    } catch {}
   };
 
   const handleExamLangChange = async (newLang) => {
@@ -63,7 +108,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
         const res = await fetch('/api/kp/oral/translate', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ data: oralCase, target_language: newLang, api_key: getSavedApiKey() }),
+          body: JSON.stringify({ data: oralCase, target_language: newLang, api_key: getSavedApiKey(), provider: v2Provider, model_name: v2Model }),
         });
         const d = await res.json();
         if (d.success && d.case) {
@@ -75,7 +120,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
         const res = await fetch('/api/kp/practical/translate', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ data: pracScenario, target_language: newLang, api_key: getSavedApiKey() }),
+          body: JSON.stringify({ data: pracScenario, target_language: newLang, api_key: getSavedApiKey(), provider: v2Provider, model_name: v2Model }),
         });
         const d = await res.json();
         if (d.success && d.scenario) {
@@ -157,6 +202,8 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
           doc_id: docId || null,
           language: examLang,
           api_key: getSavedApiKey(),
+          provider: v2Provider,
+          model_name: v2Model,
         }),
       });
       const data = await res.json();
@@ -188,6 +235,8 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
           user_summary: oralSummary,
           language: examLang,
           api_key: getSavedApiKey(),
+          provider: v2Provider,
+          model_name: v2Model,
         }),
       });
       const data = await res.json();
@@ -226,6 +275,8 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
           doc_id: docId || null,
           language: examLang,
           api_key: getSavedApiKey(),
+          provider: v2Provider,
+          model_name: v2Model,
         }),
       });
       const data = await res.json();
@@ -255,6 +306,8 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
           user_actions: pracActions,
           language: examLang,
           api_key: getSavedApiKey(),
+          provider: v2Provider,
+          model_name: v2Model,
         }),
       });
       const data = await res.json();
@@ -395,6 +448,16 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
               <option value="de">🇩🇪 Deutsch</option>
               <option value="tr">🇹🇷 Türkçe</option>
             </select>
+            <button
+              onClick={() => setShowAiPanel((s) => !s)}
+              className={`px-2.5 py-1.5 rounded-xl text-xs font-bold border transition-all ${
+                v2ApiKey.trim()
+                  ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                  : 'bg-amber-500/15 border-amber-500/40 text-amber-300'
+              }`}
+            >
+              ⚡ {v2Provider === 'nvidia' ? 'NVIDIA NIM' : v2Provider.toUpperCase()}
+            </button>
             {translating && (
               <span className="text-[11px] font-bold text-teal-300 animate-pulse">
                 {examLang === 'de' ? 'Wird übersetzt...' : 'Çevriliyor...'}
@@ -403,6 +466,69 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
           </div>
         </div>
       </div>
+
+      {showAiPanel && (
+        <div className="rounded-2xl bg-slate-900/95 border border-emerald-500/30 p-4 space-y-3 shadow-lg">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-xs font-bold text-emerald-300">
+                ⚡ V2 Çoklu Yapay Zeka Motoru (NVIDIA NIM / Groq / OpenAI / Gemini)
+              </h3>
+              <p className="text-[11px] text-slate-400">
+                NVIDIA NIM için <span className="text-emerald-300">build.nvidia.com</span> üzerinden aldığın <code className="text-slate-200">nvapi-...</code> anahtarını yapıştırıp istediğin modeli seçebilirsin.
+              </p>
+            </div>
+            <button
+              onClick={() => setShowAiPanel(false)}
+              className="text-xs text-slate-400 hover:text-white px-2 py-1 rounded-lg bg-slate-800"
+            >
+              Kapat
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+            <select
+              value={v2Provider}
+              onChange={(e) => {
+                const p = e.target.value;
+                const firstModel = PROVIDER_MODELS[p]?.[0]?.id || '';
+                handleSaveV2Ai(p, firstModel, v2ApiKey);
+              }}
+              className="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-100 font-semibold"
+            >
+              <option value="nvidia">🟢 NVIDIA NIM (build.nvidia.com)</option>
+              <option value="groq">🟠 Groq (gsk_...)</option>
+              <option value="openrouter">🟣 OpenRouter (sk-or-...)</option>
+              <option value="openai">⚪ OpenAI (sk-...)</option>
+              <option value="gemini">🔵 Google Gemini</option>
+            </select>
+
+            <select
+              value={v2Model}
+              onChange={(e) => handleSaveV2Ai(v2Provider, e.target.value, v2ApiKey)}
+              className="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-100"
+            >
+              {(PROVIDER_MODELS[v2Provider] || []).map((m) => (
+                <option key={m.id} value={m.id}>{m.label}</option>
+              ))}
+            </select>
+
+            <input
+              type="password"
+              value={v2ApiKey}
+              onChange={(e) => handleSaveV2Ai(v2Provider, v2Model, e.target.value)}
+              placeholder={
+                v2Provider === 'nvidia'
+                  ? 'nvapi-... anahtarını yapıştır'
+                  : v2Provider === 'groq'
+                    ? 'gsk_... anahtarını yapıştır'
+                    : 'API anahtarını yapıştır'
+              }
+              className="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+            />
+          </div>
+        </div>
+      )}
 
       {errorMsg && (
         <div className="rounded-xl bg-red-950/60 border border-red-500/40 p-3.5 text-xs text-red-200 flex items-center space-x-2">
@@ -751,7 +877,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
                     }`}>
                       {oralCase.is_mock
                         ? (isDe ? '📋 Demo-Modus (API-Key in Einstellungen)' : '📋 Demo Modu (Ayarlar’dan API Key Girin)')
-                        : '⚡ Gemini AI'}
+                        : `⚡ ${(oralCase.provider || v2Provider || 'AI').toUpperCase()}`}
                     </span>
                     {oralStep === 'prep' && (
                       <div className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-300 text-xs font-bold">
@@ -1072,7 +1198,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
                     }`}>
                       {pracScenario.is_mock
                         ? (isDe ? '📋 Demo-Modus' : '📋 Demo Modu')
-                        : '⚡ Gemini AI'}
+                        : `⚡ ${(pracScenario.provider || v2Provider || 'AI').toUpperCase()}`}
                     </span>
                     <span className="px-2.5 py-1 rounded-lg bg-slate-800 text-xs font-bold text-slate-300">
                       {pracScenario.urgency === 'emergency' ? '🚨 NOTFALL' : '📅 ELEKTIV'}
