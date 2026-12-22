@@ -315,12 +315,7 @@ export default function CaseSimulator({ lang = 'tr', documents = [], selectedDoc
         return;
       }
       if (!finalTopic && !selectedTopicId) {
-        if (selectedCaseDocIds.length > 1) {
-          finalTopic = lang === 'de' ? 'Kombinierter klinischer ATA-Fall' : 'Kombine Klinik Vaka & Sınav Soruları';
-        } else {
-          setErrorMessage(lang === 'de' ? 'Bitte wählen Sie ein Thema aus veya bir arama terimi girin.' : 'Lütfen bir konu başlığı seçin veya konu adı yazın.');
-          return;
-        }
+        finalTopic = lang === 'de' ? 'Zufälliger klinischer Fall aus den Quellen' : 'Kaynaklardan rastgele klinik vaka';
       }
     } else {
       if (!finalTopic) {
@@ -846,6 +841,14 @@ export default function CaseSimulator({ lang = 'tr', documents = [], selectedDoc
       {/* ----------------- 2. AŞAMA: VAKA GÖRÜNÜMÜ VE ÇALIŞMA KİTAPÇIĞI ----------------- */}
       {stage === 'solving' && caseData && (
         <div className="space-y-6">
+          {!!caseData.source_refs?.length && (
+            <details className="rounded-xl border border-slate-700 p-3 text-xs text-slate-300">
+              <summary className="cursor-pointer font-semibold">{lang === 'de' ? 'Verwendete Quellenauszüge' : 'Kullanılan kaynak bölümleri'}</summary>
+              <ul className="mt-2 space-y-1">
+                {caseData.source_refs.map((r, i) => <li key={i}>{r.filename} · {r.title} · {r.start_page}–{r.end_page}</li>)}
+              </ul>
+            </details>
+          )}
 
           {/* Üst Navigasyon & Aksiyon Kontrol Çubuğu (Yazdırmada Gizli) */}
           <div className="no-print bg-slate-900/90 border border-slate-800 rounded-3xl p-4 sm:p-5 shadow-xl flex flex-col md:flex-row items-center justify-between gap-4">

@@ -337,8 +337,8 @@ async def upload_pdf(file: UploadFile = File(...), current_user: dict = Depends(
             created = True
             while chunk := await file.read(1024 * 1024):
                 file_size += len(chunk)
-                if file_size > 20 * 1024 * 1024:
-                    raise HTTPException(status_code=413, detail="PDF boyutu 20 MB sınırını aşıyor.")
+                if file_size > 100 * 1024 * 1024:
+                    raise HTTPException(status_code=413, detail="PDF boyutu 100 MB sınırını aşıyor.")
                 buffer.write(chunk)
         with open(filepath, "rb") as source:
             if source.read(5) != b"%PDF-":
@@ -923,62 +923,26 @@ async def generate_case_exam_endpoint(req: GenerateCaseExamRequest, current_user
     elif req.doc_id and req.doc_id != "all":
         selected_doc_ids = [req.doc_id]
 
+    from exam_sources import build_exam_sources
     context_text = ""
-    if source_type == "pdf" and selected_doc_ids:
-        doc_contexts = []
-        doc_titles = []
-        max_chars_per_doc = max(3000, 16000 // len(selected_doc_ids))
-        
-        # İstemciden gelen yerel belge özetleri haritası (IndexedDB desteği)
-        client_summaries_map = {}
-        if req.doc_summaries and isinstance(req.doc_summaries, list):
-            for s in req.doc_summaries:
-                if isinstance(s, dict) and s.get("id"):
-                    client_summaries_map[s["id"]] = s
+    refs = []
+    if source_type == "pdf":
+        if not selected_doc_ids:
+            raise HTTPException(status_code=400, detail="En az bir kitap seçin.")
+        if req.topic_id and len(selected_doc_ids) == 1:
+            selected_doc = get_document_by_id(selected_doc_ids[0], user_id=user_id)
+            selected_topic = next((t for t in (selected_doc or {}).get("topics", [])
+                                   if t.get("id") == req.topic_id), None)
+            if not selected_topic:
+                raise HTTPException(status_code=400, detail="Seçilen konu bulunamadı.")
+            topic = selected_topic["title"]
+        try:
+            context_text, refs = build_exam_sources(selected_doc_ids, user_id, topic=topic, topic_id=req.topic_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        if not context_text:
+            raise HTTPException(status_code=400, detail="Kitap metni okunamadı.")
 
-        for d_id in selected_doc_ids:
-            doc = get_document_by_id(d_id, user_id=user_id)
-            if not doc and d_id in client_summaries_map:
-                doc = client_summaries_map[d_id]
-            if not doc:
-                continue
-            doc_titles.append(doc.get("filename", "Kitap"))
-            
-            doc_chunk = ""
-            filepath = doc.get("filepath", "")
-            if filepath and os.path.exists(filepath):
-                try:
-                    if len(selected_doc_ids) == 1 and req.topic_id:
-                        topic_obj = next((t for t in doc.get("topics", []) if t.get("id") == req.topic_id), None)
-                        if topic_obj:
-                            doc_chunk = get_topic_content(filepath, topic_obj["start_page"], topic_obj["end_page"], max_chars=max_chars_per_doc)
-                    if not doc_chunk:
-                        doc_chunk = get_topic_content(filepath, 1, min(25, doc.get("page_count", 25)), max_chars=max_chars_per_doc)
-                except Exception:
-                    pass
-            
-            # Eğer fiziksel dosya yoksa veya metin çekilemediyse veritabanındaki konu başlıkları ve özetlerini kullan
-            if not doc_chunk and doc.get("topics"):
-                topics_summary = []
-                for t in doc.get("topics", [])[:12]:
-                    t_title = t.get("title", "")
-                    t_prev = t.get("preview", "")
-                    if t_title:
-                        topics_summary.append(f"- {t_title}: {t_prev}")
-                doc_chunk = "\n".join(topics_summary)
-                
-            if doc_chunk:
-                doc_contexts.append(f"=== KAYNAK KİTAP: {doc.get('filename')} ===\n{doc_chunk}")
-                
-        if doc_contexts:
-            context_text = "\n\n".join(doc_contexts)
-            
-        if not req.topic or req.topic.strip() in ["Klinik Acil Vaka", "", "Kombinierter klinischer ATA-Fall", "Kombine Klinik Vaka & Sınav Soruları"]:
-            if len(doc_titles) > 1:
-                topic = f"Karma Vaka ({', '.join(doc_titles[:3])})"
-            elif len(doc_titles) == 1:
-                topic = f"{doc_titles[0]} Klinik Vaka"
-            
     if api_key and len(api_key.strip()) > 10:
         try:
             case_data = await generate_12_question_case(
@@ -990,22 +954,17 @@ async def generate_case_exam_endpoint(req: GenerateCaseExamRequest, current_user
                 api_key=api_key.strip(),
                 model_name=model_name
             )
+            from exam_sources import repeated_case
+            if repeated_case(case_data, user_id):
+                raise HTTPException(status_code=409, detail="Vaka önceki vakaya çok benziyor. Yeniden üretin.")
+            case_data["source_refs"] = refs
             return {"success": True, "case": case_data, "is_mock": False}
-        except Exception as e:
-            err_msg = str(e)
-            if "429" in err_msg or "RESOURCE_EXHAUSTED" in err_msg or "quota" in err_msg.lower():
-                mock_data = generate_mock_12_case(topic=topic, language=language)
-                mock_data["title"] = f"{topic} (Kota Sınırı Nedeniyle Simülatör Şablonu)"
-                return {
-                    "success": True,
-                    "case": mock_data,
-                    "is_mock": True,
-                    "warning": f"Google Gemini API 429 (Kota Sınırı): Provider request failed."
-                }
-            raise HTTPException(status_code=500, detail=f"Vaka üretimi sırasında hata: Provider request failed.")
-    else:
-        mock_data = generate_mock_12_case(topic=topic, language=language)
-        return {"success": True, "case": mock_data, "is_mock": True, "warning": "API Anahtarı bulunamadı (Render Environment veya Ayarlar menüsünden GEMINI_API_KEY tanımlayınız)."}
+        except HTTPException:
+            raise
+        except Exception as exc:
+            raise HTTPException(status_code=502, detail="AI sağlayıcısı yanıt veremedi. Kota ve model ayarlarını kontrol edip tekrar deneyin.") from exc
+    raise HTTPException(status_code=503, detail="AI API anahtarı tanımlı değil. Ayarlardan anahtarınızı ekleyin.")
+
 
 @app.post("/api/translate-case")
 async def translate_case_endpoint(req: TranslateCaseRequest, current_user: dict = Depends(get_current_user)):
@@ -1147,6 +1106,7 @@ class KpOralGenerateRequest(BaseModel):
     focus_kb: Optional[str] = "ALL"
     custom_topic: Optional[str] = ""
     doc_id: Optional[str] = None
+    doc_ids: Optional[list[str]] = None
     language: Optional[str] = "de"
     api_key: Optional[str] = None
     provider: Optional[str] = None
@@ -1166,6 +1126,7 @@ class KpPracticalGenerateRequest(BaseModel):
     urgency: Optional[str] = "elective"
     custom_topic: Optional[str] = ""
     doc_id: Optional[str] = None
+    doc_ids: Optional[list[str]] = None
     language: Optional[str] = "de"
     api_key: Optional[str] = None
     provider: Optional[str] = None
@@ -1200,12 +1161,16 @@ def get_kp_curriculum_endpoint(current_user: dict = Depends(get_current_user)):
 @app.post("/api/kp/oral/generate")
 async def generate_kp_oral_endpoint(req: KpOralGenerateRequest, current_user: dict = Depends(get_current_user)):
     user_id = current_user["id"]
+    ids = list(dict.fromkeys(req.doc_ids or ([req.doc_id] if req.doc_id else [])))
+    if len(ids) > 5 or any(not get_document_by_id(d, user_id) for d in ids):
+        raise HTTPException(status_code=400, detail="Kitap seçimi geçersiz veya erişim yok.")
     api_key = get_provider_api_key(req.api_key, req.provider, user_id)
     model_name = req.model_name or get_effective_model_name(user_id=user_id)
     case_data = await generate_oral_case(
         focus_kb=req.focus_kb,
         custom_topic=req.custom_topic or "",
         doc_id=req.doc_id,
+        doc_ids=ids,
         language=req.language or "de",
         api_key=api_key,
         model_name=model_name,
@@ -1243,6 +1208,9 @@ async def evaluate_kp_oral_endpoint(req: KpOralEvaluateRequest, current_user: di
 @app.post("/api/kp/practical/generate")
 async def generate_kp_practical_endpoint(req: KpPracticalGenerateRequest, current_user: dict = Depends(get_current_user)):
     user_id = current_user["id"]
+    ids = list(dict.fromkeys(req.doc_ids or ([req.doc_id] if req.doc_id else [])))
+    if len(ids) > 5 or any(not get_document_by_id(d, user_id) for d in ids):
+        raise HTTPException(status_code=400, detail="Kitap seçimi geçersiz veya erişim yok.")
     api_key = get_provider_api_key(req.api_key, req.provider, user_id)
     model_name = req.model_name or get_effective_model_name(user_id=user_id)
     scenario = await generate_practical_scenario(
@@ -1250,6 +1218,7 @@ async def generate_kp_practical_endpoint(req: KpPracticalGenerateRequest, curren
         urgency=req.urgency or "elective",
         custom_topic=req.custom_topic or "",
         doc_id=req.doc_id,
+        doc_ids=ids,
         language=req.language or "de",
         api_key=api_key,
         model_name=model_name,

@@ -22,51 +22,37 @@ export default function PdfUploader({ documents, selectedDocId, onSelectDoc, onU
     setIsDragging(false);
     const files = e.dataTransfer.files;
     if (files && files.length > 0) {
-      handleFileUpload(files[0]);
+      handleFilesUpload(Array.from(files));
     }
   };
 
   const handleFileSelect = (e) => {
     const files = e.target.files;
     if (files && files.length > 0) {
-      handleFileUpload(files[0]);
+      handleFilesUpload(Array.from(files));
     }
   };
 
-  const handleFileUpload = async (file) => {
-    if (!file.name.toLowerCase().endsWith('.pdf')) {
-      setErrorMessage('Lütfen geçerli bir PDF dosyası seçin.');
-      return;
-    }
-
+  const handleFilesUpload = async (files) => {
     setErrorMessage('');
     setIsUploading(true);
-
-    const formData = new FormData();
-    formData.append('file', file);
-
-    try {
-      const res = await apiFetch('/api/upload-pdf', {
-        method: 'POST',
-        body: formData,
-      });
-
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.detail || 'PDF yüklenirken bir sorun oluştu.');
-      }
-
-      if (data.success && data.document) {
+    const errors = [];
+    for (const file of files) {
+      try {
+        if (!file.name.toLowerCase().endsWith('.pdf')) throw new Error('PDF seçin.');
+        const formData = new FormData();
+        formData.append('file', file);
+        const res = await apiFetch('/api/upload-pdf', { method: 'POST', body: formData });
+        const data = await res.json();
+        if (!res.ok || !data.success) throw new Error(data.detail || 'Yükleme başarısız.');
         onUploadSuccess(data.document);
-      }
-    } catch (err) {
-      setErrorMessage(err.message || 'Yükleme başarısız oldu.');
-    } finally {
-      setIsUploading(false);
-      if (fileInputRef.current) {
-        fileInputRef.current.value = '';
+      } catch (err) {
+        errors.push(file.name + ': ' + err.message);
       }
     }
+    setErrorMessage(errors.join(' | '));
+    setIsUploading(false);
+    if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
   const formatFileSize = (bytes) => {
@@ -94,6 +80,7 @@ export default function PdfUploader({ documents, selectedDocId, onSelectDoc, onU
       >
         <input
           type="file"
+          multiple
           ref={fileInputRef}
           onChange={handleFileSelect}
           accept=".pdf"

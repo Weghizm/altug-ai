@@ -17,7 +17,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
 
   // Shared generation options
   const [examLang, setExamLang] = useState(lang);
-  const [docId, setDocId] = useState(selectedDocId || '');
+  const [docIds, setDocIds] = useState(selectedDocId ? [selectedDocId] : []);
 
   // Oral exam states
   const [focusKb, setFocusKb] = useState('ALL');
@@ -160,8 +160,8 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
   }, [lang]);
 
   useEffect(() => {
-    if (selectedDocId && !docId) {
-      setDocId(selectedDocId);
+    if (selectedDocId) {
+      setDocIds([selectedDocId]);
     }
   }, [selectedDocId]);
 
@@ -217,7 +217,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
         body: JSON.stringify({
           focus_kb: targetKb,
           custom_topic: oralTopic,
-          doc_id: docId || null,
+          doc_ids: docIds,
           language: examLang,
           ...buildAiPayload(),
         }),
@@ -289,7 +289,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
           domain_id: targetDomain,
           urgency: pracUrgency,
           custom_topic: pracTopic,
-          doc_id: docId || null,
+          doc_ids: docIds,
           language: examLang,
           ...buildAiPayload(),
         }),
@@ -442,18 +442,25 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
 
           <div className="flex items-center space-x-2">
             {documents.length > 0 && (
-              <select
-                value={docId}
-                onChange={(e) => setDocId(e.target.value)}
-                className="bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-1.5 text-xs text-slate-200 max-w-[200px]"
-              >
-                <option value="">{isDe ? 'Ohne PDF (RP Standard)' : 'PDF Seçmeden (RP Standart)'}</option>
-                {documents.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    📄 {d.filename}
-                  </option>
-                ))}
-              </select>
+              <details className="relative">
+                <summary className="cursor-pointer rounded-xl border border-slate-700 px-3 py-2 text-xs">
+                  {isDe ? 'Lehrbücher' : 'Kitaplar'} ({docIds.length})
+                </summary>
+                <div className="absolute right-0 z-20 mt-2 max-h-72 w-72 overflow-auto rounded-xl border border-slate-700 bg-slate-950 p-3">
+                  <p className="mb-2 text-xs text-slate-400">{isDe ? 'Bis zu 5 Quellen wählen' : 'En fazla 5 kaynak seçin'}</p>
+                  {documents.map(d => (
+                    <label key={d.id} className="flex items-start gap-2 py-1 text-xs">
+                      <input type="checkbox" checked={docIds.includes(d.id)}
+                        disabled={!docIds.includes(d.id) && docIds.length >= 5}
+                        onChange={() => setDocIds(ids => ids.includes(d.id) ? ids.filter(id => id !== d.id) : [...ids, d.id])} />
+                      <span>{d.filename}</span>
+                    </label>
+                  ))}
+                  <button type="button" className="mt-2 text-xs text-blue-300" onClick={() => setDocIds([])}>
+                    {isDe ? 'Auswahl löschen' : 'Seçimi temizle'}
+                  </button>
+                </div>
+              </details>
             )}
             <select
               value={examLang}

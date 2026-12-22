@@ -14,6 +14,15 @@ import httpx
 from typing import Dict, Any, List, Optional
 
 from db import get_document_by_id, get_documents
+from fastapi import HTTPException
+from exam_sources import build_exam_sources as _build_exam_sources, variation_instruction
+
+
+def build_exam_sources(*args, **kwargs):
+    try:
+        return _build_exam_sources(*args, **kwargs)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 from pdf_processor import get_relevant_kp_context
 from kp_curriculum import ORAL_KOMPETENZBEREICHE, PRACTICAL_DOMAINS, PRACTICAL_PHASES
 
@@ -259,11 +268,12 @@ async def generate_oral_case(
     model_name: str = "gemini-3.8-flash",
     provider: Optional[str] = None,
     user_id: str = "",
+    doc_ids: Optional[list] = None,
 ) -> Dict[str, Any]:
     if not api_key or len(api_key.strip()) < 10:
-        return _mock_oral_case(focus_kb=focus_kb, custom_topic=custom_topic, language=language)
+        raise HTTPException(status_code=503, detail="AI API anahtarı tanımlı değil.")
 
-    pdf_ctx = _load_pdf_context(doc_id, target_kb=focus_kb, user_id=user_id)
+    pdf_ctx, refs = build_exam_sources(doc_ids or ([doc_id] if doc_id else []), user_id, [focus_kb] if focus_kb and focus_kb != "ALL" else ["KB1","KB2","KB5","KB6","KB8"], custom_topic)
     kb_list_text = "\n".join(
         f"- {kb['id']} ({kb['code']}, {kb['hours']} Std.): {kb['title_de']}"
         for kb in ORAL_KOMPETENZBEREICHE
@@ -377,17 +387,17 @@ Antworte AUSSCHLIESSLICH als reines JSON:
   ]
 }}"""
 
+    prompt += "\n" + variation_instruction()
     try:
-        res = await _call_gemini_json(prompt, api_key=api_key, model_name=model_name, temperature=0.45, provider=provider)
+        res = await _call_gemini_json(prompt, api_key=api_key, model_name=model_name, temperature=0.85, provider=provider)
         res["case_id"] = res.get("case_id") or f"oral-{uuid.uuid4().hex[:8]}"
         res["language"] = language
+        res["source_refs"] = refs
         res["is_mock"] = False
         res["provider"] = _detect_provider(api_key, provider)
         return res
     except Exception as exc:
-        mock = _mock_oral_case(focus_kb=focus_kb, custom_topic=custom_topic, language=language)
-        mock["ai_error"] = str(exc)
-        return mock
+        raise HTTPException(status_code=502, detail="AI sağlayıcısı yanıt veremedi. Kota ve model ayarlarını kontrol edin.") from exc
 
 
 async def evaluate_oral_exam(
@@ -493,12 +503,13 @@ async def generate_practical_scenario(
     model_name: str = "gemini-3.8-flash",
     provider: Optional[str] = None,
     user_id: str = "",
+    doc_ids: Optional[list] = None,
 ) -> Dict[str, Any]:
     domain = next((d for d in PRACTICAL_DOMAINS if d["id"] == domain_id), PRACTICAL_DOMAINS[0])
     if not api_key or len(api_key.strip()) < 10:
-        return _mock_practical_scenario(domain, urgency, language, custom_topic=custom_topic)
+        raise HTTPException(status_code=503, detail="AI API anahtarı tanımlı değil.")
 
-    pdf_ctx = _load_pdf_context(doc_id, target_domain=domain_id, user_id=user_id)
+    pdf_ctx, refs = build_exam_sources(doc_ids or ([doc_id] if doc_id else []), user_id, [domain_id], custom_topic)
     lang_instruction = (
         "Schreibe alle Felder auf Deutsch nach DGAI/RKI/ATA-OTA-APrV-Standard."
         if language == "de"
@@ -566,18 +577,18 @@ Antworte AUSSCHLIESSLICH als reines JSON:
   ]
 }}"""
 
+    prompt += "\n" + variation_instruction()
     try:
-        res = await _call_gemini_json(prompt, api_key=api_key, model_name=model_name, temperature=0.45, provider=provider)
+        res = await _call_gemini_json(prompt, api_key=api_key, model_name=model_name, temperature=0.85, provider=provider)
         res["scenario_id"] = res.get("scenario_id") or f"prac-{uuid.uuid4().hex[:8]}"
         res["domain_id"] = domain["id"]
         res["language"] = language
+        res["source_refs"] = refs
         res["is_mock"] = False
         res["provider"] = _detect_provider(api_key, provider)
         return res
     except Exception as exc:
-        mock = _mock_practical_scenario(domain, urgency, language, custom_topic=custom_topic)
-        mock["ai_error"] = str(exc)
-        return mock
+        raise HTTPException(status_code=502, detail="AI sağlayıcısı yanıt veremedi. Kota ve model ayarlarını kontrol edin.") from exc
 
 
 async def evaluate_practical_exam(

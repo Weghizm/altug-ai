@@ -281,10 +281,13 @@ Konu / Başlık: {topic}
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{clean_model}:generateContent"
     headers = {"Content-Type": "application/json", "x-goog-api-key": api_key}
     
+    from exam_sources import variation_instruction
+    user_text += "\n" + variation_instruction()
+
     payload = {
         "contents": [{"parts": [{"text": user_text}]}],
         "generationConfig": {
-            "temperature": 0.3,
+            "temperature": 0.85,
             "responseMimeType": "application/json"
         }
     }
