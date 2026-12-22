@@ -20,6 +20,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
 
   // Oral exam states
   const [focusKb, setFocusKb] = useState('ALL');
+  const [oralTopic, setOralTopic] = useState('');
   const [oralCase, setOralCase] = useState(null);
   const [oralStep, setOralStep] = useState('prep'); // 'prep' | 'exam' | 'result'
   const [oralSummary, setOralSummary] = useState('');
@@ -32,6 +33,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
   // Practical exam states
   const [pracDomain, setPracDomain] = useState('viszeral_gefaess');
   const [pracUrgency, setPracUrgency] = useState('elective');
+  const [pracTopic, setPracTopic] = useState('');
   const [pracScenario, setPracScenario] = useState(null);
   const [activePhaseIdx, setActivePhaseIdx] = useState(0);
   const [pracActions, setPracActions] = useState({});
@@ -143,6 +145,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           focus_kb: targetKb,
+          custom_topic: oralTopic,
           doc_id: docId || null,
           language: examLang,
         }),
@@ -209,6 +212,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
         body: JSON.stringify({
           domain_id: targetDomain,
           urgency: pracUrgency,
+          custom_topic: pracTopic,
           doc_id: docId || null,
           language: examLang,
         }),
@@ -627,37 +631,79 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
       {subMode === 'oral' && (
         <div className="space-y-5">
           {/* Üst Kontrol */}
-          <div className="rounded-2xl bg-slate-900/90 border border-slate-800 p-4 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs font-bold text-slate-300">
-                {isDe ? 'Schwerpunkt:' : 'Odak Alanı:'}
-              </span>
-              <select
-                value={focusKb}
-                onChange={(e) => setFocusKb(e.target.value)}
-                className="bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-slate-100"
+          <div className="rounded-2xl bg-slate-900/90 border border-slate-800 p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-bold text-slate-300">
+                  {isDe ? 'Schwerpunkt:' : 'Odak Alanı:'}
+                </span>
+                <select
+                  value={focusKb}
+                  onChange={(e) => setFocusKb(e.target.value)}
+                  className="bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-slate-100"
+                >
+                  <option value="ALL">{isDe ? 'Alle 5 Kompetenzbereiche (Standard)' : '5 Alanın Tamamı (Standart)'}</option>
+                  {kbs.map((kb) => (
+                    <option key={kb.id} value={kb.id}>
+                      {kb.id} ({kb.hours}h)
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <button
+                onClick={() => handleGenerateOral()}
+                disabled={oralLoading}
+                className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white text-xs font-bold flex items-center space-x-2"
               >
-                <option value="ALL">{isDe ? 'Alle 5 Kompetenzbereiche (Standard)' : '5 Alanın Tamamı (Standart)'}</option>
-                {kbs.map((kb) => (
-                  <option key={kb.id} value={kb.id}>
-                    {kb.id} ({kb.hours}h)
-                  </option>
-                ))}
-              </select>
+                <Sparkles className="w-4 h-4" />
+                <span>
+                  {oralLoading
+                    ? (isDe ? 'Fallbeispiel wird erstellt...' : 'Vaka Hazırlanıyor...')
+                    : oralTopic.trim()
+                      ? (isDe ? 'Gewählten Fall generieren' : 'Seçili Vakayı Üret')
+                      : (isDe ? '🎲 Zufälliges Fallbeispiel' : '🎲 Rastgele Vaka Üret')}
+                </span>
+              </button>
             </div>
 
-            <button
-              onClick={() => handleGenerateOral()}
-              disabled={oralLoading}
-              className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white text-xs font-bold flex items-center space-x-2"
-            >
-              <Sparkles className="w-4 h-4" />
-              <span>
-                {oralLoading
-                  ? (isDe ? 'Fallbeispiel wird erstellt...' : 'Vaka Hazırlanıyor...')
-                  : (isDe ? 'Neues Fallbeispiel generieren' : 'Yeni Sözlü Vaka Üret')}
-              </span>
-            </button>
+            <div className="flex flex-col sm:flex-row gap-2 items-stretch sm:items-center">
+              <input
+                type="text"
+                value={oralTopic}
+                onChange={(e) => setOralTopic(e.target.value)}
+                placeholder={
+                  isDe
+                    ? 'Optional: Eigenes Fallthema eingeben (leer = zufälliger Fall, z.B. Sectio, Knie-TEP, Cholezystektomie)...'
+                    : 'İsteğe bağlı: Vaka konusu yazın (boş bırakırsanız rastgele gelir, örn: Sectio, Knie-TEP, Cholezystektomie)...'
+                }
+                className="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-blue-500"
+              />
+              {oralTopic && (
+                <button
+                  onClick={() => setOralTopic('')}
+                  className="px-2.5 py-1.5 rounded-xl bg-slate-800 text-[11px] text-slate-300 hover:text-white"
+                >
+                  🎲 {isDe ? 'Zufällig' : 'Rastgele'}
+                </button>
+              )}
+            </div>
+
+            <div className="flex flex-wrap gap-1.5">
+              {['Knie-TEP (RSI)', 'Lap. Cholezystektomie', 'Notsectio (Präeklampsie)', 'Ambulante Hernie (LMA)', 'Carotis-TEA / Gefäß', 'HNO Laser-OP'].map((chip) => (
+                <button
+                  key={chip}
+                  onClick={() => setOralTopic(chip)}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors ${
+                    oralTopic === chip
+                      ? 'bg-blue-500/20 border-blue-500/50 text-blue-300'
+                      : 'bg-slate-950/70 border-slate-800 text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  {chip}
+                </button>
+              ))}
+            </div>
           </div>
 
           {!oralCase && !oralLoading && (
@@ -927,42 +973,56 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
       {subMode === 'practical' && (
         <div className="space-y-5">
           {/* Üst Kontrol */}
-          <div className="rounded-2xl bg-slate-900/90 border border-slate-800 p-4 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2">
-              <select
-                value={pracDomain}
-                onChange={(e) => setPracDomain(e.target.value)}
-                className="bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-slate-100"
-              >
-                {domains.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {isDe ? d.title_de : d.title_tr}
-                  </option>
-                ))}
-              </select>
+          <div className="rounded-2xl bg-slate-900/90 border border-slate-800 p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  value={pracDomain}
+                  onChange={(e) => setPracDomain(e.target.value)}
+                  className="bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-slate-100"
+                >
+                  {domains.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {isDe ? d.title_de : d.title_tr}
+                    </option>
+                  ))}
+                </select>
 
-              <select
-                value={pracUrgency}
-                onChange={(e) => setPracUrgency(e.target.value)}
-                className="bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-slate-100"
+                <select
+                  value={pracUrgency}
+                  onChange={(e) => setPracUrgency(e.target.value)}
+                  className="bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-slate-100"
+                >
+                  <option value="elective">{isDe ? 'Elektiv (Planmäßig)' : 'Elektif (Planlı)'}</option>
+                  <option value="emergency">{isDe ? 'Notfall / Eilig (RSI)' : 'Acil / İvedilikli (RSI)'}</option>
+                </select>
+              </div>
+
+              <button
+                onClick={() => handleGeneratePractical()}
+                disabled={pracLoading}
+                className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-xs font-bold flex items-center space-x-2"
               >
-                <option value="elective">{isDe ? 'Elektiv (Planmäßig)' : 'Elektif (Planlı)'}</option>
-                <option value="emergency">{isDe ? 'Notfall / Eilig (RSI)' : 'Acil / İvedilikli (RSI)'}</option>
-              </select>
+                <Activity className="w-4 h-4" />
+                <span>
+                  {pracLoading
+                    ? (isDe ? 'Situation wird geladen...' : 'Senaryo Hazırlanıyor...')
+                    : (isDe ? 'Neue Behandlungssituation starten' : 'Yeni Pratik Durum Başlat')}
+                </span>
+              </button>
             </div>
 
-            <button
-              onClick={() => handleGeneratePractical()}
-              disabled={pracLoading}
-              className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-xs font-bold flex items-center space-x-2"
-            >
-              <Activity className="w-4 h-4" />
-              <span>
-                {pracLoading
-                  ? (isDe ? 'Situation wird geladen...' : 'Senaryo Hazırlanıyor...')
-                  : (isDe ? 'Neue Behandlungssituation starten' : 'Yeni Pratik Durum Başlat')}
-              </span>
-            </button>
+            <input
+              type="text"
+              value={pracTopic}
+              onChange={(e) => setPracTopic(e.target.value)}
+              placeholder={
+                isDe
+                  ? 'Optional: Konkrete OP eingeben (leer = zufällig aus gewähltem Bereich, z.B. Hüft-TEP, TUR-P, Ileus)...'
+                  : 'İsteğe bağlı: Belirli bir ameliyat yazın (boş = seçili alandan rastgele, örn: Hüft-TEP, TUR-P, Ileus)...'
+              }
+              className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-indigo-500"
+            />
           </div>
 
           {!pracScenario && !pracLoading && (

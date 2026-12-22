@@ -7,6 +7,7 @@ ATA Kenntnisprüfung Simülatör Motoru (RP Stuttgart & ATA-OTA-APrV §§ 66, 68
 import json
 import re
 import uuid
+import random
 import asyncio
 import httpx
 from typing import Dict, Any, List, Optional
@@ -104,13 +105,14 @@ def _load_pdf_context(
 
 async def generate_oral_case(
     focus_kb: Optional[str] = None,
+    custom_topic: str = "",
     doc_id: Optional[str] = None,
     language: str = "de",
     api_key: str = "",
     model_name: str = "gemini-2.5-flash",
 ) -> Dict[str, Any]:
     if not api_key or len(api_key.strip()) < 10:
-        return _mock_oral_case(focus_kb=focus_kb, language=language)
+        return _mock_oral_case(focus_kb=focus_kb, custom_topic=custom_topic, language=language)
 
     pdf_ctx = _load_pdf_context(doc_id, target_kb=focus_kb)
     kb_list_text = "\n".join(
@@ -142,6 +144,8 @@ Schreibe KEINE kurze Zusammenfassung, sondern eine ausführliche, realitätsnahe
 
 Erstelle dazu 8 bis 10 konkrete LEITFRAGEN / IMPULSFRAGEN über die 5 Kompetenzbereiche (KB1, KB2, KB5, KB6, KB8 — mehrere Fragen pro KB sind ausdrücklich erwünscht, jede Frage mit eigener eindeutiger "id" wie "q1", "q2", ...).
 
+{focus_note}
+{f"GEWÜNSCHTES FALLTHEMA / EINGRIFF (STRENG BEACHTEN): {custom_topic}" if custom_topic.strip() else "Wähle einen abwechslungsreichen, zufälligen ATA-Prüfungsfall (z.B. Viszeral, Gefäß, Ortho, Gyn/Sectio, HNO oder Ambulant)."}
 {lang_instruction}
 
 {f"Zusätzlicher Lehrbuch-Kontext:{chr(10)}{pdf_ctx}" if pdf_ctx else ""}
@@ -231,7 +235,7 @@ Antworte AUSSCHLIESSLICH als reines JSON:
         res["is_mock"] = False
         return res
     except Exception as exc:
-        mock = _mock_oral_case(focus_kb=focus_kb, language=language)
+        mock = _mock_oral_case(focus_kb=focus_kb, custom_topic=custom_topic, language=language)
         mock["ai_error"] = str(exc)
         return mock
 
@@ -330,6 +334,7 @@ Antworte AUSSCHLIESSLICH als reines JSON:
 async def generate_practical_scenario(
     domain_id: str,
     urgency: str = "elective",
+    custom_topic: str = "",
     doc_id: Optional[str] = None,
     language: str = "de",
     api_key: str = "",
@@ -337,7 +342,7 @@ async def generate_practical_scenario(
 ) -> Dict[str, Any]:
     domain = next((d for d in PRACTICAL_DOMAINS if d["id"] == domain_id), PRACTICAL_DOMAINS[0])
     if not api_key or len(api_key.strip()) < 10:
-        return _mock_practical_scenario(domain, urgency, language)
+        return _mock_practical_scenario(domain, urgency, language, custom_topic=custom_topic)
 
     pdf_ctx = _load_pdf_context(doc_id, target_domain=domain_id)
     lang_instruction = (
@@ -353,7 +358,8 @@ async def generate_practical_scenario(
 
     prompt = f"""Du bist Praxisanleiter und Fachprüfer für den PRAKTISCHEN TEIL der ATA-Kenntnisprüfung (Regierungspräsidium Stuttgart, § 68 ATA-OTA-APrV, max. 120 Minuten pro Situation).
 
-Fachbereich aus dem Defizitbescheid: {domain['title_de']} (typische Eingriffe: {', '.join(domain['typical_ops'])}).
+Fachbereich: {domain['title_de']} (typische Eingriffe: {', '.join(domain['typical_ops'])}).
+{f"Konkret gewünschter Eingriff / Fokus: {custom_topic}" if custom_topic.strip() else ""}
 Dringlichkeit: {urgency_text}.
 {lang_instruction}
 
@@ -414,7 +420,7 @@ Antworte AUSSCHLIESSLICH als reines JSON:
         res["is_mock"] = False
         return res
     except Exception as exc:
-        mock = _mock_practical_scenario(domain, urgency, language)
+        mock = _mock_practical_scenario(domain, urgency, language, custom_topic=custom_topic)
         mock["ai_error"] = str(exc)
         return mock
 
@@ -491,37 +497,118 @@ Antworte AUSSCHLIESSLICH als reines JSON:
 # MOCK FALLBACKS (API KEY OLMADAN DA ÇALIŞIR)
 # ==============================================================================
 
-def _mock_oral_case(focus_kb: Optional[str] = None, language: str = "de") -> Dict[str, Any]:
+def _mock_oral_case(focus_kb: Optional[str] = None, custom_topic: str = "", language: str = "de") -> Dict[str, Any]:
     is_de = language == "de"
-    vignette_de = (
-        "Frau Ingrid B., 72 Jahre alt, 76 kg, wird zur Implantation einer Knie-Endoprothese (Knie-TEP) aufgenommen. "
-        "Sie ist grundsätzlich nüchtern, wirkt jedoch sehr nervös und angespannt. In ihrer Akte ist dokumentiert, dass sie unter chronischem Sodbrennen (Reflux) leidet und am Morgen der Operation noch einen Schluck Wasser zur Tabletteneinnahme getrunken hat. Aufgrund des erhöhten Aspirationsrisikos entscheidet sich der Anästhesist für eine Allgemeinanästhesie mit Rapid Sequence Induction (RSI).\n\n"
-        "Da momentan kein Einleitungsraum zur Verfügung steht, muss die Narkose direkt im OP-Saal eingeleitet werden. Die ATA begleitet Frau B. daher direkt in den Saal, überprüft das Narkosegerät nach DGAI-Standard, bereitet die Materialien für die Narkoseeinleitung sowie die Intubation vor und schließt die Patientin an das Standardmonitoring (EKG, NIBP, SpO2) an.\n\n"
-        "Während der Vorbereitung bemerkt die ATA, dass auf dem OP-Plan ‚linkes Knie‘ vermerkt ist, auf dem schriftlichen Aufklärungsbogen jedoch ‚rechtes Knie‘ steht. Auf ruhige Nachfrage bestätigt Frau B. eindeutig, dass das linke Knie operiert werden soll.\n\n"
-        "In der Vorbereitungsphase entsteht zudem ein Konflikt zwischen der ATA und der OTA: Aufgrund von Personalmangel sind beide unter hohem Zeitdruck. Die OTA erwartet sofortige Hilfe beim Aufbau des sterilen Instrumententisches, während die ATA zeitgleich die RSI-Einleitung vorbereiten und die Atemwegssicherung kontrollieren muss.\n\n"
-        "Zusätzlich beobachtet die ATA, dass ein Mitarbeiter nach dem Betreten des OP-Saals Materialien anfasst, ohne zuvor eine hygienische Händedesinfektion durchgeführt zu haben. Im anschließenden Gespräch erfährt sie, dass vor wenigen Wochen ein Mitarbeiter fristlos gekündigt wurde, weil er wiederholt Hygieneregeln missachtet und trotz mehrfacher Abmahnungen keine Einsicht gezeigt hatte."
-    )
-    vignette_tr = (
-        "72 yaşındaki kadın hasta (76 kg), diz protezi implantasyonu (Knie-TEP) ameliyatı için ameliyathaneye alınmıştır. "
-        "Temel açlık süresi tam olmakla birlikte hasta oldukça gergin ve endişelidir. Dosyasında kronik reflü (mide yanması) öyküsü bulunduğu ve operasyon sabahı ilacıyla birlikte bir yudum su içtiği kayıtlıdır. Artmış aspirasyon riski nedeniyle anestezi uzmanı Rapid Sequence Induction (RSI) ile genel anestezi uygulanmasına karar verir.\n\n"
-        "O sırada indüksiyon odası dolu olduğundan anestezi indüksiyonunun doğrudan ameliyat salonunda (OP-Saal) yapılması gerekmektedir. ATA hastayı salona alır, anestezi cihazını DGAI standardına göre kontrol eder, indüksiyon ve entübasyon malzemelerini hazırlar ve hastayı standart monitörizasyona (EKG, NIBP, SpO2) bağlar.\n\n"
-        "Hazırlık sırasında ATA, ameliyat listesinde 'sol diz' yazdığını, ancak yazılı aydınlatılmış onam formunda 'sağ diz' işaretlendiğini fark eder. Hastaya sakin bir şekilde sorulduğunda hasta sol dizinden ameliyat olacağını net biçimde doğrular.\n\n"
-        "Aynı hazırlık sürecinde personel yetersizliği nedeniyle ATA ile OTA arasında gerilim yaşanır: OTA steril masanın kurulumu için acil destek beklerken, ATA eş zamanlı olarak RSI indüksiyonunu ve havayolu güvenliği malzemelerini hazırlamak zorundadır.\n\n"
-        "Buna ek olarak ATA, salona giren bir personelin hijyenik el dezenfeksiyonu yapmadan malzemelere dokunduğunu gözlemler. Sonrasındaki konuşmada, birkaç hafta önce hijyen kurallarını tekrar tekrar ihlal eden ve uyarılara (Abmahnung) rağmen tutumunu değiştirmeyen bir çalışanın iş akdinin derhal (fristlos) feshedildiğini öğrenir."
-    )
+    topic_l = (custom_topic or "").lower()
+
+    pool = [
+        {
+            "key": "knie",
+            "title_de": "Knie-TEP mit RSI, Seiten-Diskrepanz, Teamkonflikt & Hygieneverstoß",
+            "title_tr": "Knie-TEP Vakası: RSI, Taraf Tutarsızlığı, Ekip Çatışması & Hijyen İhlali",
+            "setting_de": "Zentral-OP / Orthopädie",
+            "setting_tr": "Merkez Ameliyathane / Ortopedi",
+            "vitals": "RR 148/86 mmHg, HF 84/min, SpO2 97% (Raumluft), ASA III, Mallampati II, Hb 12,1 g/dl, K+ 4,2 mmol/l, Kreatinin 0,9 mg/dl.",
+            "vignette_de": (
+                "Frau Ingrid B., 72 Jahre alt, 76 kg, wird zur Implantation einer Knie-Endoprothese (Knie-TEP) aufgenommen. Sie ist grundsätzlich nüchtern, wirkt jedoch sehr nervös und angespannt. In ihrer Akte ist dokumentiert, dass sie unter chronischem Sodbrennen (Reflux) leidet und am Morgen der Operation noch einen Schluck Wasser zur Tabletteneinnahme getrunken hat. Aufgrund des erhöhten Aspirationsrisikos entscheidet sich der Anästhesist für eine Allgemeinanästhesie mit Rapid Sequence Induction (RSI).\n\n"
+                "Da momentan kein Einleitungsraum zur Verfügung steht, muss die Narkose direkt im OP-Saal eingeleitet werden. Die ATA begleitet Frau B. daher direkt in den Saal, überprüft das Narkosegerät nach DGAI-Standard, bereitet die Materialien für die Narkoseeinleitung sowie die Intubation vor und schließt die Patientin an das Standardmonitoring (EKG, NIBP, SpO2) an.\n\n"
+                "Während der Vorbereitung bemerkt die ATA, dass auf dem OP-Plan ‚linkes Knie‘ vermerkt ist, auf dem schriftlichen Aufklärungsbogen jedoch ‚rechtes Knie‘ steht. Auf ruhige Nachfrage bestätigt Frau B. eindeutig, dass das linke Knie operiert werden soll.\n\n"
+                "In der Vorbereitungsphase entsteht zudem ein Konflikt zwischen der ATA und der OTA: Aufgrund von Personalmangel sind beide unter hohem Zeitdruck. Die OTA erwartet sofortige Hilfe beim Aufbau des sterilen Instrumententisches, während die ATA zeitgleich die RSI-Einleitung vorbereiten und die Atemwegssicherung kontrollieren muss.\n\n"
+                "Zusätzlich beobachtet die ATA, dass ein Mitarbeiter nach dem Betreten des OP-Saals Materialien anfasst, ohne zuvor eine hygienische Händedesinfektion durchgeführt zu haben. Im anschließenden Gespräch erfährt sie, dass vor wenigen Wochen ein Mitarbeiter fristlos gekündigt wurde, weil er wiederholt Hygieneregeln missachtet und trotz mehrfacher Abmahnungen keine Einsicht gezeigt hatte."
+            ),
+            "vignette_tr": (
+                "72 yaşındaki kadın hasta (76 kg), diz protezi implantasyonu (Knie-TEP) ameliyatı için ameliyathaneye alınmıştır. Temel açlık süresi tam olmakla birlikte hasta oldukça gergin ve endişelidir. Dosyasında kronik reflü (mide yanması) öyküsü bulunduğu ve operasyon sabahı ilacıyla birlikte bir yudum su içtiği kayıtlıdır. Artmış aspirasyon riski nedeniyle anestezi uzmanı Rapid Sequence Induction (RSI) ile genel anestezi uygulanmasına karar verir.\n\n"
+                "O sırada indüksiyon odası dolu olduğundan anestezi indüksiyonunun doğrudan ameliyat salonunda (OP-Saal) yapılması gerekmektedir. ATA hastayı salona alır, anestezi cihazını DGAI standardına göre kontrol eder, indüksiyon ve entübasyon malzemelerini hazırlar ve hastayı standart monitörizasyona (EKG, NIBP, SpO2) bağlar.\n\n"
+                "Hazırlık sırasında ATA, ameliyat listesinde 'sol diz' yazdığını, ancak yazılı aydınlatılmış onam formunda 'sağ diz' işaretlendiğini fark eder. Hastaya sakin bir şekilde sorulduğunda hasta sol dizinden ameliyat olacağını net biçimde doğrular.\n\n"
+                "Aynı hazırlık sürecinde personel yetersizliği nedeniyle ATA ile OTA arasında gerilim yaşanır: OTA steril masanın kurulumu için acil destek beklerken, ATA eş zamanlı olarak RSI indüksiyonunu ve havayolu güvenliği malzemelerini hazırlamak zorundadır.\n\n"
+                "Buna ek olarak ATA, salona giren bir personelin hijyenik el dezenfeksiyonu yapmadan malzemelere dokunduğunu gözlemler. Sonrasındaki konuşmada, birkaç hafta önce hijyen kurallarını tekrar tekrar ihlal eden ve uyarılara (Abmahnung) rağmen tutumunu değiştirmeyen bir çalışanın iş akdinin derhal (fristlos) feshedildiğini öğrenir."
+            ),
+        },
+        {
+            "key": "chole",
+            "title_de": "Laparoskopische Cholezystektomie: KHK, Penicillin-Allergie & AEMP-Konflikt",
+            "title_tr": "Laparoskopik Kolesistektomi: KAH, Penisilin Alerjisi & AEMP/Hijyen Sorunu",
+            "setting_de": "Zentral-OP / Viszeralchirurgie",
+            "setting_tr": "Merkez Ameliyathane / Viseral Cerrahi",
+            "vitals": "RR 142/84 mmHg, HF 76/min, SpO2 97% (Raumluft), ASA III, Mallampati II, Hb 12,4 g/dl, K+ 4,3 mmol/l.",
+            "vignette_de": (
+                "Herr M., 64 Jahre, 86 kg, ist zur elektiven laparoskopischen Cholezystektomie eingeplant. Vorerkrankungen: KHK (Stent vor 2 Jahren, ASS 100 mg weitergeführt), arterielle Hypertonie und Typ-2-Diabetes. Eine bekannte Penicillin-Allergie (Exanthem) ist in der Akte dokumentiert. Der Patient ist seit 6 Stunden nüchtern und wirkt wegen früherer Narkoseübelkeit (PONV) besorgt.\n\n"
+                "Im Einleitungsraum bereitet die ATA eine balancierte Allgemeinanästhesie mit endotrachealer Intubation vor (notwendig wegen des CO2-Pneumoperitoneums) sowie eine PONV-Prophylaxe nach Rücksprache mit dem Anästhesisten.\n\n"
+                "Beim Abgleich der Unterlagen fällt auf, dass das chirurgische Antibiotikum (Cefazolin) bereits angefordert wurde, obwohl die Penicillin-Allergie eine Rücksprache wegen möglicher Kreuzreaktion bzw. Alternativgabe erfordert. Zudem fehlt im Narkoseprotokoll noch die BtM-Gegenzeichnung.\n\n"
+                "Währenddessen bittet eine neue Auszubildende um Unterstützung, da sie unsicher ist, ob ein benutztes Videolaryngoskop-Spatelblatt nach dem Eingriff einfach im Einleitungsraum desinfiziert oder an die AEMP/ZSVA weitergeleitet werden muss.\n\n"
+                "Im OP-Verlauf entsteht nach Anlage des Pneumoperitoneums ein Anstieg des Beatmungsdrucks und der etCO2-Werte, was eine rasche Kommunikation zwischen ATA, Anästhesist und Operateur erfordert."
+            ),
+            "vignette_tr": (
+                "64 yaşında erkek hasta (86 kg) elektif laparoskopik kolesistektomi için planlanmıştır. Özgeçmişinde KAH (2 yıl önce stent, ASA 100 mg devam), hipertansiyon ve Tip-2 diyabet vardır. Dosyasında bilinen penisilin alerjisi kayıtlıdır. Hasta 6 saattir açtır ve önceki ameliyatından kalan bulantı-kusma (PONV) deneyimi nedeniyle endişelidir.\n\n"
+                "İndüksiyon odasında ATA, CO2 pnömoperitonyumu nedeniyle endotrakeal entübasyonlu (ITN) dengeli genel anestezi ve anestezi uzmanı onayıyla PONV profilaksisi hazırlar.\n\n"
+                "Belgeler kontrol edilirken penisilin alerjisine rağmen cerrahi profilakside sefazolin istendiği fark edilir ve alternatif antibiyotik için hekimle teyit gerekir. Ayrıca BtM (narkotik) defterinde ikinci imza eksiktir.\n\n"
+                "Bu sırada yeni başlayan bir öğrenci, kullanılan video laringoskop bıçağının odada silinip silinmeyeceğini yoksa AEMP/ZSVA'ya mı gönderileceğini sorar.\n\n"
+                "Operasyon sırasında pnömoperitonyum oluşturulunca tepe hava yolu basıncı ve etCO2 yükselir; ATA, anestezi uzmanı ve cerrah arasında hızlı koordinasyon gerekir."
+            ),
+        },
+        {
+            "key": "sectio",
+            "title_de": "Notsectio bei Präeklampsie: Vena-Cava-Syndrom, Datenschutz & Notfall-RSI",
+            "title_tr": "Preeklampside Acil Sezaryen: Vena-Cava Sendromu, Gizlilik & Acil RSI",
+            "setting_de": "Kreißsaal-OP / Gynäkologie & Geburtshilfe",
+            "setting_tr": "Doğumhane Ameliyathanesi / Jinekoloji",
+            "vitals": "RR 168/102 mmHg, HF 108/min, SpO2 98%, SSW 37+2, ASA IIIE, Thrombozyten 92.000/µl.",
+            "vignette_de": (
+                "Frau S., 31 Jahre, 37+2 SSW, wird mit schwerer Präeklampsie und akuter fetaler Bradykardie zur Notsectio in den Kreißsaal-OP gebracht. Sie ist nicht nüchtern und leidet unter starker Atemnot und Angst. Da die Thrombozyten bei 92.000/µl liegen und höchste Dringlichkeit besteht, entscheidet sich das Team gegen eine Spinalanästhesie und für eine Notfall-RSI.\n\n"
+                "Die ATA lagert die Patientin umgehend in 15°-Linksseitenlage zur Vermeidung des Vena-Cava-Kompressionssyndroms, bereitet zwei großlumige Zugänge sowie das Notfall-Intubationsbesteck (inkl. kleinem Tubus ID 6,5–7,0 wegen Schleimhautödem) vor.\n\n"
+                "Vor der Tür des OP-Bereichs wartet der Ehemann und fragt lautstark eine vorbeilaufende Mitarbeiterin nach den genauen Laborwerten und der Diagnose. Diese möchte am Telefon einem Bekannten Auskunft geben, was die ATA unterbindet (§ 203 StGB Schweigepflicht).\n\n"
+                "Bei der Vorbereitung sticht sich ein Kollege versehentlich an einer benutzten Kanüle (Nadelstichverletzung), arbeitet aber aus Zeitdruck zunächst weiter, ohne die Verletzung zu melden.\n\n"
+                "Nach Abnabelung des Kindes sinkt der Blutdruck der Mutter plötzlich auf 82/48 mmHg ab; eine sofortige Volumentherapie, Vasopressor-Gabe und Uterotonika-Vorbereitung sind erforderlich."
+            ),
+            "vignette_tr": (
+                "31 yaşında, 37+2 haftalık gebe hasta ağır preeklampsi ve fetal bradikardi nedeniyle acil sezaryen (Notsectio) için doğumhane ameliyathanesine alınır. Hasta aç değildir, nefes darlığı ve yoğun panik içindedir. Trombosit değeri 92.000/µl olduğu ve aciliyet bulunduğu için spinal anestezi yerine acil RSI genel anesteziye karar verilir.\n\n"
+                "ATA hastayı derhal Vena-Cava kompresyon sendromunu önlemek için 15° sol yan pozisyona alır, iki geniş damar yolu ve ödem ihtimaline karşı küçük boy tüplü (6,5–7,0) acil entübasyon setini hazırlar.\n\n"
+                "Kapı önünde bekleyen hasta yakını, geçen bir personelden laboratuvar değerlerini ve tanıyı sorar; personel telefonda bilgi paylaşmak üzereyken ATA gizlilik yükümlülüğünü (§ 203 StGB Schweigepflicht) hatırlatarak durdurur.\n\n"
+                "Hazırlık sırasında bir ekip arkadaşı kullanılmış iğneyle elini yaralar (Nadelstichverletzung) ancak zaman baskısı nedeniyle bildirim yapmadan çalışmaya devam etmek ister.\n\n"
+                "Bebek doğurtulduktan hemen sonra annenin tansiyonu 82/48 mmHg'ya düşer; hızlı sıvı, vazopressör ve uterotonik hazırlığı gerekir."
+            ),
+        },
+        {
+            "key": "ambulant",
+            "title_de": "Ambulante Leistenhernie: LMA, Entlassungskriterien & Patientenkommunikation",
+            "title_tr": "Günübirlik Kasık Fıtığı: LMA, Taburculuk Kriterleri & Hasta İletişimi",
+            "setting_de": "Ambulantes OP-Zentrum / Tagesklinik",
+            "setting_tr": "Günübirlik Cerrahi Merkezi",
+            "vitals": "RR 126/76 mmHg, HF 68/min, SpO2 99%, ASA I, 34 Jahre, 74 kg.",
+            "vignette_de": (
+                "Herr T., 34 Jahre, ASA I, wird ambulant zur Leistenhernien-Operation aufgenommen. Er ist seit 6 Stunden nüchtern, hat keine Vorerkrankungen und soll eine TIVA mit Propofol/Remifentanil über eine Larynxmaske (LMA) erhalten. Nach der OP möchte er möglichst schnell wieder allein mit dem Auto nach Hause fahren.\n\n"
+                "Die ATA prüft das Narkosegerät im ambulanten OP-Zentrum, bereitet die TIVA-Spritzenpumpen nach dem 4-Augen-Prinzip vor und legt eine geeignete Larynxmaske (Größe 4/5) bereit.\n\n"
+                "Im Aufklärungsgespräch zeigt sich, dass Herr T. nicht verstanden hat, warum er nach einer ambulanten Narkose 24 Stunden lang nicht aktiv am Straßenverkehr teilnehmen darf und eine Begleitperson benötigt.\n\n"
+                "Im Aufwachraum tritt nach dem Erwachen leichtes Kältezittern (Shivering) auf; gleichzeitig ist die Dokumentation der Entlassungskriterien (PADSS / Aldrete) sicherzustellen.\n\n"
+                "Bei der Flächendesinfektion zwischen zwei kurzen ambulanten Eingriffen möchte eine Hilfskraft den OP-Tisch bereits nach 10 Sekunden wieder abdecken, bevor die vorgeschriebene Einwirkzeit des Desinfektionsmittels abgelaufen ist."
+            ),
+            "vignette_tr": (
+                "34 yaşında, ASA I erkek hasta günübirlik kasık fıtığı operasyonu için kabul edilir. 6 saattir açtır, ek hastalığı yoktur ve Laringeal Maske (LMA) ile Propofol/Remifentanil TIVA planlanmaktadır. Hasta ameliyattan hemen sonra kendi aracıyla eve dönmek istediğini söyler.\n\n"
+                "ATA günübirlik merkezdeki anestezi cihazını kontrol eder, TIVA infüzyon pompalarını 4 göz prensibiyle hazırlar ve uygun boy LMA (4/5) hazır tutar.\n\n"
+                "Görüşmede hastanın günübirlik anestezi sonrası 24 saat boyunca araç kullanamayacağını ve refakatçiye ihtiyacı olduğunu tam kavramadığı anlaşılır.\n\n"
+                "Derlenme odasında (AWR) hastada hafif titreme (Shivering) gelişir; ayrıca taburculuk kriterlerinin (PADSS / Aldrete) eksiksiz belgelenmesi gerekir.\n\n"
+                "İki günübirlik vaka arasındaki yüzey dezenfeksiyonunda bir yardımcı personel, dezenfektanın etki süresi dolmadan 10. saniyede masayı örtmek ister."
+            ),
+        },
+    ]
+
+    chosen = None
+    if topic_l:
+        for item in pool:
+            if item["key"] in topic_l or ("gyn" in topic_l and item["key"] == "sectio") or ("hernie" in topic_l and item["key"] == "ambulant"):
+                chosen = item
+                break
+    if chosen is None:
+        chosen = random.choice(pool)
 
     return {
         "case_id": f"oral-mock-{uuid.uuid4().hex[:6]}",
         "language": language,
         "is_mock": True,
-        "title": (
-            "Knie-TEP mit RSI, Seiten-Diskrepanz, Teamkonflikt & Hygieneverstoß"
-            if is_de
-            else "Knie-TEP Vakası: RSI, Taraf Tutarsızlığı, Ekip Çatışması & Hijyen İhlali"
-        ),
-        "setting": "Zentral-OP / Orthopädie" if is_de else "Merkez Ameliyathane / Ortopedi",
-        "patient_vignette": vignette_de if is_de else vignette_tr,
-        "vitals_and_labs": "RR 148/86 mmHg, HF 84/min, SpO2 97% (Raumluft), ASA III, Mallampati II, Hb 12,1 g/dl, K+ 4,2 mmol/l, Kreatinin 0,9 mg/dl.",
+        "title": chosen["title_de"] if is_de else chosen["title_tr"],
+        "setting": chosen["setting_de"] if is_de else chosen["setting_tr"],
+        "patient_vignette": chosen["vignette_de"] if is_de else chosen["vignette_tr"],
+        "vitals_and_labs": chosen["vitals"],
         "prep_checklist": [
             "Intubationsmaterialien (ohne Medikamente) & schwieriger Atemweg (KB 1 / KB 2)" if is_de else "Entübasyon malzemeleri (ilaçsız) ve zor havayolu hazırlığı (KB 1 / KB 2)",
             "Patientensicherheit & Verwechslungsprävention / WHO Team Time-Out (KB 1 / KB 5)" if is_de else "Hasta güvenliği ve taraf karışıklığını önleme / WHO Team Time-Out (KB 1 / KB 5)",
@@ -718,8 +805,9 @@ def _mock_evaluate_oral(
     }
 
 
-def _mock_practical_scenario(domain: Dict[str, Any], urgency: str, language: str) -> Dict[str, Any]:
+def _mock_practical_scenario(domain: Dict[str, Any], urgency: str, language: str, custom_topic: str = "") -> Dict[str, Any]:
     is_de = language == "de"
+    op_choice = custom_topic.strip() if custom_topic and custom_topic.strip() else random.choice(domain["typical_ops"])
     return {
         "scenario_id": f"prac-mock-{uuid.uuid4().hex[:6]}",
         "domain_id": domain["id"],
@@ -727,7 +815,7 @@ def _mock_practical_scenario(domain: Dict[str, Any], urgency: str, language: str
         "urgency": urgency,
         "language": language,
         "is_mock": True,
-        "op_title": domain["typical_ops"][0],
+        "op_title": op_choice,
         "patient_summary": (
             "Herr K., 58 Jahre, 84 kg, ASA II, keine bekannten Allergien, nüchtern (6h/2h), geplante Allgemeinanästhesie mit ITN."
             if is_de

@@ -1003,6 +1003,7 @@ async def export_case_pdf_endpoint(req: dict = Body(...)):
 
 class KpOralGenerateRequest(BaseModel):
     focus_kb: Optional[str] = "ALL"
+    custom_topic: Optional[str] = ""
     doc_id: Optional[str] = None
     language: Optional[str] = "de"
 
@@ -1015,6 +1016,7 @@ class KpOralEvaluateRequest(BaseModel):
 class KpPracticalGenerateRequest(BaseModel):
     domain_id: str = "viszeral_gefaess"
     urgency: Optional[str] = "elective"
+    custom_topic: Optional[str] = ""
     doc_id: Optional[str] = None
     language: Optional[str] = "de"
 
@@ -1043,6 +1045,7 @@ async def generate_kp_oral_endpoint(req: KpOralGenerateRequest):
     model_name = get_effective_model_name()
     case_data = await generate_oral_case(
         focus_kb=req.focus_kb,
+        custom_topic=req.custom_topic or "",
         doc_id=req.doc_id,
         language=req.language or "de",
         api_key=api_key,
@@ -1080,6 +1083,7 @@ async def generate_kp_practical_endpoint(req: KpPracticalGenerateRequest):
     scenario = await generate_practical_scenario(
         domain_id=req.domain_id,
         urgency=req.urgency or "elective",
+        custom_topic=req.custom_topic or "",
         doc_id=req.doc_id,
         language=req.language or "de",
         api_key=api_key,
