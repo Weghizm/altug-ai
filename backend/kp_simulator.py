@@ -26,7 +26,7 @@ def _extract_json(raw_text: str) -> Dict[str, Any]:
     end = text.rfind("}")
     if start != -1 and end != -1 and end > start:
         text = text[start : end + 1]
-    return json.loads(text)
+    return json.loads(text, strict=False)
 
 
 def _detect_provider(api_key: str, explicit_provider: Optional[str] = None) -> str:
@@ -137,7 +137,7 @@ async def _call_gemini_json(
         "contents": [{"parts": [{"text": prompt}]}],
         "generationConfig": {
             "temperature": temperature,
-            "maxOutputTokens": 2600,
+            "maxOutputTokens": 4096,
             "responseMimeType": "application/json",
         },
     }
@@ -238,7 +238,7 @@ Schreibe KEINE kurze Zusammenfassung, sondern eine ausführliche, realitätsnahe
 - Absatz 4 (Interdisziplinärer Teamkonflikt): Eine realistische Stress- und Konfliktsituation zwischen ATA und OTA (z.B. Personalmangel, konkurrierende Erwartungen beim sterilen Tisch vs. Narkoseeinleitung).
 - Absatz 5 (Hygiene- & Arbeitsrechtsvorfall): Eine konkrete Beobachtung im OP (z.B. fehlende Händedesinfektion vor Materialkontakt, unsteriles Arbeiten oder Nadelstichverletzung) inklusive arbeitsrechtlichem Kontext (z.B. wiederholte Verstöße, Abmahnung, ordentliche/außerordentliche Kündigung).
 
-Erstelle dazu 6 bis 7 konkrete LEITFRAGEN / IMPULSFRAGEN über die 5 Kompetenzbereiche (KB1, KB2, KB5, KB6, KB8 — jede Frage mit eigener eindeutiger "id" wie "q1", "q2", ... und prägnanter Musterlösung in 2-3 Sätzen).
+Erstelle dazu genau 5 bis 6 prägnante LEITFRAGEN / IMPULSFRAGEN über die 5 Kompetenzbereiche (KB1, KB2, KB5, KB6, KB8 — jede Frage mit eigener eindeutiger "id" wie "q1", "q2", ... und kompakter Musterlösung in maximal 2 Sätzen).
 
 {focus_note}
 {f"GEWÜNSCHTES FALLTHEMA / EINGRIFF (STRENG BEACHTEN): {custom_topic}" if custom_topic.strip() else "Wähle einen abwechslungsreichen, zufälligen ATA-Prüfungsfall (z.B. Viszeral, Gefäß, Ortho, Gyn/Sectio, HNO oder Ambulant)."}
@@ -703,7 +703,7 @@ def _mock_oral_case(focus_kb: Optional[str] = None, custom_topic: str = "", lang
         chosen = random.choice(pool)
 
     return {
-        "case_id": f"oral-mock-{uuid.uuid4().hex[:6]}",
+        "case_id": f"oral-mock-{chosen['key']}-{uuid.uuid4().hex[:6]}",
         "language": language,
         "is_mock": True,
         "title": chosen["title_de"] if is_de else chosen["title_tr"],
@@ -1044,8 +1044,14 @@ async def translate_oral_case(
     is_mock_case = bool(case_data.get("is_mock")) or str(case_data.get("case_id", "")).startswith("oral-mock-")
     if is_mock_case or not api_key or len(api_key.strip()) < 10:
         if is_mock_case:
-            mock = _mock_oral_case(language=target_language)
-            mock["case_id"] = case_data.get("case_id")
+            cid = str(case_data.get("case_id", ""))
+            hint_key = ""
+            for k in ("knie", "chole", "sectio", "ambulant"):
+                if f"-{k}-" in cid:
+                    hint_key = k
+                    break
+            mock = _mock_oral_case(custom_topic=hint_key, language=target_language)
+            mock["case_id"] = cid
             if case_data.get("ai_error"):
                 mock["ai_error"] = case_data.get("ai_error")
             return mock
