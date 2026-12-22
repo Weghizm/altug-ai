@@ -234,7 +234,7 @@ export default function AiChat({ documents, selectedDocId, onSelectDoc }) {
             <Bot className="w-5 h-5 text-white" />
           </div>
           <div>
-            <h3 className="font-bold text-slate-100 text-sm">Altuğ AI</h3>
+            <h3 className="font-bold text-slate-100 text-sm">Sınav Asistanı</h3>
           </div>
         </div>
 
@@ -363,7 +363,7 @@ export default function AiChat({ documents, selectedDocId, onSelectDoc }) {
             </div>
             <div className="bg-slate-950/80 border border-slate-800 rounded-2xl rounded-tl-none p-4 text-slate-300 text-xs flex items-center space-x-2">
               <Loader2 className="w-4 h-4 animate-spin text-teal-400" />
-              <span>Altuğ AI görselleri ve metni analiz ediyor...</span>
+              <span>Sınav Asistanı görselleri ve metni analiz ediyor...</span>
             </div>
           </div>
         )}

@@ -1651,7 +1651,7 @@ export default function CaseSimulator({ lang = 'tr', documents = [], selectedDoc
                   <p className="text-xs text-slate-400">
                     {lang === 'de'
                       ? 'Klicken Sie unten, um die KI-Musterlösung abzurufen und Ihre Antworten detailliert auswerten zu lassen.'
-                      : 'Aşağıdaki butona tıkladığınızda Altuğ AI cevaplarınızı soru soru değerlendirecek ve puanlayacaktır.'}
+                      : 'Aşağıdaki butona tıkladığınızda Sınav Asistanı cevaplarınızı soru soru değerlendirecek ve puanlayacaktır.'}
                   </p>
                 </div>
 
@@ -1920,7 +1920,7 @@ export default function CaseSimulator({ lang = 'tr', documents = [], selectedDoc
                     <div className="p-4 rounded-2xl bg-teal-950/30 border border-teal-800/40 space-y-1.5">
                       <div className="flex items-center space-x-1.5 text-xs font-bold text-teal-300 uppercase">
                         <Sparkles className="w-3.5 h-3.5" />
-                        <span>{lang === 'de' ? 'Altuğ AI Musterlösung:' : 'Altuğ AI İdeal Model Çözümü:'}</span>
+                        <span>{lang === 'de' ? 'Sınav Asistanı Musterlösung:' : 'Sınav Asistanı İdeal Model Çözümü:'}</span>
                       </div>
                       <p className="text-xs sm:text-sm text-slate-200 leading-relaxed whitespace-pre-line">
                         {item.ideal_answer}

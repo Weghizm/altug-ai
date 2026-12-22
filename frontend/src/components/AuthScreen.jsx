@@ -45,7 +45,7 @@ export default function AuthScreen({ onAuthenticated }) {
             <ShieldCheck className="w-6 h-6" />
           </div>
           <div>
-            <h1 className="text-xl font-bold text-white">Altuğ AI</h1>
+            <h1 className="text-xl font-bold text-white">Sınav Asistanı</h1>
             <p className="text-xs text-slate-400">Kişisel çalışma verilerin ve API anahtarın hesabına özel saklanır</p>
           </div>
         </div>

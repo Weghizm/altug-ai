@@ -6,7 +6,7 @@ from typing import List, Dict, Any, Optional
 from db import get_documents, get_document_by_id, get_quiz_results
 from pdf_processor import get_topic_content
 
-SYSTEM_INSTRUCTION = """Sen **Altuğ AI** akıllı tıp, sağlık bilimleri ve akademik çalışma asistanısın.
+SYSTEM_INSTRUCTION = """Sen **Sınav Asistanı** akıllı tıp, sağlık bilimleri ve akademik çalışma asistanısın.
 Kullanıcının yüklediği PDF ders kitaplarına, kılavuzlara, test sonuçlarına ve yüklediği görsel/fotoğraflara (EKG, röntgen, tahlil sonuçları, lezyonlar, ders notları, soru fotoğrafları) tam hakimiyetin var.
 
 Temel Görevlerin:
@@ -122,7 +122,7 @@ async def call_gemini_chat(
         })
         
     if not contents:
-        parts = [{"text": f"{SYSTEM_INSTRUCTION}\n\nMerhaba Altuğ AI, bana nasıl yardımcı olabilirsin?"}]
+        parts = [{"text": f"{SYSTEM_INSTRUCTION}\n\nMerhaba Sınav Asistanı, bana nasıl yardımcı olabilirsin?"}]
         if image_base64:
             raw_b64 = image_base64.split(",", 1)[1] if "," in image_base64 else image_base64
             parts.append({
@@ -208,7 +208,7 @@ def generate_mock_chat_response(user_message: str, doc_id: Optional[str] = None)
 💡 **Mnemonik:** *CURB* kriterlerini unutmamak için hastanın **C**anlılığı, **U**resi, **R**espirasyonu ve **B**asıncı olarak kodlayabilirsiniz.
 """
     else:
-        return f"""Merhaba! Ben **Altuğ AI** ders ve klinik çalışma asistanınızım. 
+        return f"""Merhaba! Ben **Sınav Asistanı** ders ve klinik çalışma asistanınızım. 
 
 Yüklediğiniz PDF belgelerini inceledim. Sorduğunuz *"{user_message}"* konusu hakkında size şunları sunabilirim:
 - 📖 **Konu Özeti ve Şemalar:** İstediğiniz bölümü derinlemesine özetleyebilirim.

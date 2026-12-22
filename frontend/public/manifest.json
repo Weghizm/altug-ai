@@ -1,6 +1,6 @@
 ﻿{
-  "name": "Altuğ AI - Klinik Vaka & Sınav Simülatörü",
-  "short_name": "Altuğ AI",
+  "name": "Sınav Asistanı - Klinik Vaka & Sınav Simülatörü",
+  "short_name": "Sınav Asistanı",
   "description": "Almanya ATA, FSP ve KP sınavları için yapay zeka destekli klinik vaka simülatörü ve medikal OCR değerlendiricisi.",
   "start_url": "/",
   "display": "standalone",
