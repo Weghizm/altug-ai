@@ -107,7 +107,7 @@ class SubmitQuizRequest(BaseModel):
 
 class SettingsRequest(BaseModel):
     gemini_api_key: Optional[str] = None
-    model_name: Optional[str] = "gemini-3.5-flash-lite"
+    model_name: Optional[str] = "gemini-2.5-flash"
     default_difficulty: Optional[str] = "Orta"
     default_question_count: Optional[int] = 5
 
@@ -115,18 +115,17 @@ def get_effective_api_key(explicit_key: Optional[str] = None) -> str:
     """
     API anahtarı öncelik sırası:
     1. İstekten açıkça gelen (explicit_key)
-    2. Render.com / .env ortam değişkeni (os.environ['GEMINI_API_KEY'])
-    3. Veritabanından gelen (geçersiz test tokenları hariç)
+    2. Ayarlar / Veritabanından gelen (kullanıcının arayüzden girdiği yeni anahtar)
+    3. Render.com / .env ortam değişkeni (os.environ['GEMINI_API_KEY'])
     """
     key = ""
+    db_key = get_setting("gemini_api_key", "").strip()
     if explicit_key and len(explicit_key.strip()) > 10:
         key = explicit_key.strip()
+    elif db_key and len(db_key) > 10 and not db_key.startswith("AQ."):
+        key = db_key
     elif os.environ.get("GEMINI_API_KEY", "").strip():
         key = os.environ.get("GEMINI_API_KEY", "").strip()
-    else:
-        db_key = get_setting("gemini_api_key", "").strip()
-        if db_key and len(db_key) > 10 and not db_key.startswith("AQ."):
-            key = db_key
     return key.strip().strip('"').strip("'")
 
 def get_effective_model_name(explicit_model: Optional[str] = None) -> str:
