@@ -138,7 +138,7 @@ export default function Navbar({ activeTab, setActiveTab, hasApiKey, onOpenSetti
               <Settings className="w-3.5 h-3.5 text-slate-400" />
             </button>
 
-            {currentUser && (
+            {currentUser && currentUser.role !== 'guest' && (
               <div className="flex items-center space-x-1.5 pl-1">
                 <span className="hidden lg:inline-flex items-center space-x-1 px-2.5 py-1.5 rounded-xl bg-slate-800/80 border border-slate-700 text-xs text-slate-300">
                   <User className="w-3.5 h-3.5 text-indigo-400" />

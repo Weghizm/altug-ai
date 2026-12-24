@@ -15,7 +15,8 @@ from typing import Dict, Any, List, Optional
 
 from db import get_document_by_id, get_documents
 from fastapi import HTTPException
-from exam_sources import build_exam_sources as _build_exam_sources, variation_instruction
+from exam_sources import build_exam_sources as _build_exam_sources
+from case_variety import generate_varied
 
 
 def build_exam_sources(*args, **kwargs):
@@ -295,16 +296,16 @@ Erstelle ein authentisches, AUSFÜHRLICHES FALLBEISPIEL für den MÜNDLICHEN TEI
 
 WICHTIG ZUM STIL UND UMFANG DER SITUATIONSBESCHREIBUNG ("patient_vignette"):
 Schreibe KEINE kurze Zusammenfassung, sondern eine ausführliche, realitätsnahe, mehrteilige Situationsbeschreibung (mindestens 4-5 detaillierte Absätze, ca. 220-320 Wörter) im Stil staatlicher ATA-Prüfungsfälle:
-- Absatz 1 (Patient & Indikation): Alter, geplante/akute OP, Vorerkrankungen, Nüchternheit/Reflux/Medikamente, psychischer Zustand (z.B. Nervosität/Angst) und Begründung des Narkoseverfahrens (z.B. RSI vs. elektive ITN/LMA/Regional).
-- Absatz 2 (Räumliche & organisatorische Situation): Konkrete Abläufe vor Ort (z.B. Einleitungsraum belegt, Einleitung direkt im OP-Saal, Vorbereitung von Intubations-/Monitoring-Materialien durch die ATA).
-- Absatz 3 (Sicherheits- oder Rechtsvorfall): Ein konkretes kritisches Ereignis in der Vorbereitung (z.B. Diskrepanz OP-Plan vs. Aufklärungsbogen bei der OP-Seite, fehlende Einwilligung oder BtM-Unstimmigkeit), das die ATA bemerkt.
-- Absatz 4 (Interdisziplinärer Teamkonflikt): Eine realistische Stress- und Konfliktsituation zwischen ATA und OTA (z.B. Personalmangel, konkurrierende Erwartungen beim sterilen Tisch vs. Narkoseeinleitung).
-- Absatz 5 (Hygiene- & Arbeitsrechtsvorfall): Eine konkrete Beobachtung im OP (z.B. fehlende Händedesinfektion vor Materialkontakt, unsteriles Arbeiten oder Nadelstichverletzung) inklusive arbeitsrechtlichem Kontext (z.B. wiederholte Verstöße, Abmahnung, ordentliche/außerordentliche Kündigung).
+- Absatz 1 (Patient & Indikation): Alter, geplante/akute OP, Vorerkrankungen, Nüchternheit/Reflux/Medikamente, psychischer Zustand (z.B. Nervosität/Angst) und Begründung des Narkoseverfahrens (passend zu Eingriff und Risiko).
+- Absatz 2 (Räumliche & organisatorische Situation): Konkrete Abläufe im Setting des Fallplans und die Vorbereitung durch die ATA.
+- Absatz 3 (Sicherheits- oder Rechtsvorfall): Der im Fallplan genannte Sicherheits-/Rechtsaspekt als konkrete Situation, die die ATA bemerkt.
+- Absatz 4 (Kommunikation & Team): Die im Fallplan genannte Kommunikations-/Teamsituation.
+- Absatz 5 (Hygiene): Der im Fallplan genannte Hygieneaspekt mit seinen konkreten Folgen für diesen Fall.
 
 Erstelle dazu genau 5 bis 6 prägnante LEITFRAGEN / IMPULSFRAGEN über die 5 Kompetenzbereiche (KB1, KB2, KB5, KB6, KB8 — jede Frage mit eigener eindeutiger "id" wie "q1", "q2", ... und kompakter Musterlösung in maximal 2 Sätzen).
 
 {focus_note}
-{f"GEWÜNSCHTES FALLTHEMA / EINGRIFF (STRENG BEACHTEN): {custom_topic}" if custom_topic.strip() else "Wähle einen abwechslungsreichen, zufälligen ATA-Prüfungsfall (z.B. Viszeral, Gefäß, Ortho, Gyn/Sectio, HNO oder Ambulant)."}
+{f"GEWÜNSCHTES FALLTHEMA / EINGRIFF (STRENG BEACHTEN): {custom_topic}" if custom_topic.strip() else "Der Eingriff ist im Fallplan unten festgelegt."}
 {lang_instruction}
 
 {f"Zusätzlicher Lehrbuch-Kontext:{chr(10)}{pdf_ctx}" if pdf_ctx else ""}
@@ -313,7 +314,7 @@ Antworte AUSSCHLIESSLICH als reines JSON:
 {{
   "case_id": "oral-...",
   "title": "Kurzer prägnanter Falltitel",
-  "setting": "z.B. Zentral-OP / Orthopädie oder Viszeralchirurgie",
+  "setting": "Setting und Fachabteilung laut Fallplan",
   "patient_vignette": "Ausführliche 4-5-absätzige Situationsbeschreibung (220-320 Wörter)...",
   "vitals_and_labs": "RR, HF, SpO2, Temp, ASA-Klasse, Mallampati, relevante Laborwerte.",
   "prep_checklist": [
@@ -324,7 +325,7 @@ Antworte AUSSCHLIESSLICH als reines JSON:
       "id": "q1",
       "kb_id": "KB1",
       "kb_label": "KB 1 – Strukturieren, Planen & Ausführen (200 Std.)",
-      "question": "Konkrete Leitfrage 1 (z.B. benötigte Materialien ohne Medikamente & deren Aufgabe)",
+      "question": "Konkrete Leitfrage 1 zu diesem Fall",
       "hints": ["Stichwort 1", "Stichwort 2"],
       "model_answer": "Detaillierte Musterlösung"
     }},
@@ -332,7 +333,7 @@ Antworte AUSSCHLIESSLICH als reines JSON:
       "id": "q2",
       "kb_id": "KB1",
       "kb_label": "KB 1 – Patientensicherheit & Ablauf",
-      "question": "Konkrete Leitfrage 2 (z.B. Maßnahmen gegen Seitenverwechslung / WHO Team Time-Out)",
+      "question": "Konkrete Leitfrage 2 zu diesem Fall",
       "hints": ["Stichwort 1", "Stichwort 2"],
       "model_answer": "Detaillierte Musterlösung"
     }},
@@ -340,7 +341,7 @@ Antworte AUSSCHLIESSLICH als reines JSON:
       "id": "q3",
       "kb_id": "KB2",
       "kb_label": "KB 2 – Diagnostik, Therapie & Pharmakologie (100 Std.)",
-      "question": "Konkrete Leitfrage 3 (z.B. Narkoseverfahren, Intubationshilfen bei schwierigem Atemweg, Medikamente)",
+      "question": "Konkrete Leitfrage 3 zu diesem Fall",
       "hints": ["Stichwort 1", "Stichwort 2"],
       "model_answer": "Detaillierte Musterlösung"
     }},
@@ -348,15 +349,15 @@ Antworte AUSSCHLIESSLICH als reines JSON:
       "id": "q4",
       "kb_id": "KB2",
       "kb_label": "KB 2 – Komplikations- & Atemwegsmanagement",
-      "question": "Konkrete Leitfrage 4 (z.B. RSI-Ablauf oder BGA/Kreislaufreaktion)",
+      "question": "Konkrete Leitfrage 4 zu diesem Fall",
       "hints": ["Stichwort 1", "Stichwort 2"],
       "model_answer": "Detaillierte Musterlösung"
     }},
     {{
       "id": "q5",
       "kb_id": "KB5",
-      "kb_label": "KB 5 – Rechtliche Vorgaben & Arbeitsrecht (50 Std.)",
-      "question": "Konkrete Leitfrage 5 (z.B. Pflichten Arbeitgeber/Arbeitnehmer, ordentliche vs. außerordentliche Kündigung oder Einwilligungsarten/BtMG)",
+      "kb_label": "KB 5 – Rechtliche Vorgaben & Qualität (50 Std.)",
+      "question": "Konkrete Leitfrage 5 zu diesem Fall",
       "hints": ["Stichwort 1", "Stichwort 2"],
       "model_answer": "Detaillierte Musterlösung"
     }},
@@ -364,7 +365,7 @@ Antworte AUSSCHLIESSLICH als reines JSON:
       "id": "q6",
       "kb_id": "KB6",
       "kb_label": "KB 6 – Kommunikation & Teamkonflikt (50 Std.)",
-      "question": "Konkrete Leitfrage 6 (z.B. Aufgaben/Erwartungen ATA vs. OTA, Konfliktursachen im OP, Angstabbau beim Patienten)",
+      "question": "Konkrete Leitfrage 6 zu diesem Fall",
       "hints": ["Stichwort 1", "Stichwort 2"],
       "model_answer": "Detaillierte Musterlösung"
     }},
@@ -372,7 +373,7 @@ Antworte AUSSCHLIESSLICH als reines JSON:
       "id": "q7",
       "kb_id": "KB8",
       "kb_label": "KB 8 – Hygiene & Infektionsschutz (50 Std.)",
-      "question": "Konkrete Leitfrage 7 (z.B. Bedeutung der Hygiene, Übertragungswege von Keimen)",
+      "question": "Konkrete Leitfrage 7 zu diesem Fall",
       "hints": ["Stichwort 1", "Stichwort 2"],
       "model_answer": "Detaillierte Musterlösung"
     }},
@@ -380,17 +381,23 @@ Antworte AUSSCHLIESSLICH als reines JSON:
       "id": "q8",
       "kb_id": "KB8",
       "kb_label": "KB 8 – Händehygiene & AEMP/ZSVA (50 Std.)",
-      "question": "Konkrete Leitfrage 8 (z.B. 5 Momente der hygienischen Händedesinfektion nach WHO & Geräteaufbereitung)",
+      "question": "Konkrete Leitfrage 8 zu diesem Fall",
       "hints": ["Stichwort 1", "Stichwort 2"],
       "model_answer": "Detaillierte Musterlösung"
     }}
   ]
 }}"""
 
-    prompt += "\n" + variation_instruction()
+    async def call(_plan, instruction):
+        return await _call_gemini_json(prompt + "\n" + instruction, api_key=api_key, model_name=model_name,
+                                       temperature=0.85, provider=provider)
+
     try:
-        res = await _call_gemini_json(prompt, api_key=api_key, model_name=model_name, temperature=0.85, provider=provider)
-        res["case_id"] = res.get("case_id") or f"oral-{uuid.uuid4().hex[:8]}"
+        res, similar = await generate_varied(
+            user_id, "oral", call, lambda r: (r.get("title", ""), r.get("patient_vignette", "")), topic=custom_topic)
+        # Kimliği model değil sunucu verir; model şablondaki "oral-..." değerini kopyalayabiliyor.
+        res["case_id"] = f"oral-{uuid.uuid4().hex[:8]}"
+        res["similar_to_previous"] = similar
         res["language"] = language
         res["source_refs"] = refs
         res["is_mock"] = False
@@ -523,7 +530,7 @@ async def generate_practical_scenario(
 
     prompt = f"""Du bist Praxisanleiter und Fachprüfer für den PRAKTISCHEN TEIL der ATA-Kenntnisprüfung (Regierungspräsidium Stuttgart, § 68 ATA-OTA-APrV, max. 120 Minuten pro Situation).
 
-Fachbereich: {domain['title_de']} (typische Eingriffe: {', '.join(domain['typical_ops'])}).
+Fachbereich: {domain['title_de']}.
 {f"Konkret gewünschter Eingriff / Fokus: {custom_topic}" if custom_topic.strip() else ""}
 Dringlichkeit: {urgency_text}.
 {lang_instruction}
@@ -533,7 +540,7 @@ Dringlichkeit: {urgency_text}.
 Erstelle eine realistische Behandlungssituation am Patienten in 4 chronologischen Prüfungsphasen:
 1. vorbereitung: Vorbereitung, DGAI-Gerätecheck, Medikamentenaufzug & Patientensicherheit (WHO Time-Out)
 2. einleitung: Narkoseeinleitung & Atemwegsmanagement / Regionalanästhesie
-3. aufrechterhaltung: Aufrechterhaltung & plötzlich auftretende intraoperative Komplikation (z.B. Bronchospasmus, Hypotonie/Blutung, Laryngospasmus, Arrhythmie, TUR-Syndrom o.ä.)
+3. aufrechterhaltung: Aufrechterhaltung & die im Fallplan genannte Komplikation (passt sie zeitlich besser in eine andere Phase, dort einbauen und hier eine andere plausible Störung wählen)
 4. ausleitung: Ausleitung, Aufwachraum, SBAR-Übergabe & BtMG-/Narkosedokumentation
 
 Antworte AUSSCHLIESSLICH als reines JSON:
@@ -542,7 +549,7 @@ Antworte AUSSCHLIESSLICH als reines JSON:
   "domain_id": "{domain['id']}",
   "domain_title": "{domain['title_de'] if language == 'de' else domain['title_tr']}",
   "urgency": "{urgency}",
-  "op_title": "Konkreter Eingriff (z.B. Laparoskopische Cholezystektomie)",
+  "op_title": "Eingriff laut Fallplan",
   "patient_summary": "Alter, Geschlecht, Gewicht, ASA, Vorerkrankungen, Allergien, Nüchternheit, geplantes Anästhesieverfahren",
   "vitals_baseline": "RR, HF, SpO2, Temp, Labor/EKG-Besonderheiten",
   "phases": [
@@ -577,10 +584,20 @@ Antworte AUSSCHLIESSLICH als reines JSON:
   ]
 }}"""
 
-    prompt += "\n" + variation_instruction()
+    async def call(_plan, instruction):
+        return await _call_gemini_json(prompt + "\n" + instruction, api_key=api_key, model_name=model_name,
+                                       temperature=0.85, provider=provider)
+
+    def extract(r):
+        phases = [p for p in (r.get("phases") or []) if isinstance(p, dict)]
+        return r.get("op_title", ""), " ".join(
+            [str(r.get("patient_summary", ""))] + [str(p.get("situation_prompt", "")) for p in phases])
+
     try:
-        res = await _call_gemini_json(prompt, api_key=api_key, model_name=model_name, temperature=0.85, provider=provider)
-        res["scenario_id"] = res.get("scenario_id") or f"prac-{uuid.uuid4().hex[:8]}"
+        res, similar = await generate_varied(user_id, "practical", call, extract, topic=custom_topic,
+                                             urgency=urgency, domain_id=domain["id"])
+        res["scenario_id"] = f"prac-{uuid.uuid4().hex[:8]}"
+        res["similar_to_previous"] = similar
         res["domain_id"] = domain["id"]
         res["language"] = language
         res["source_refs"] = refs

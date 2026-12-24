@@ -15,14 +15,17 @@ import AnamnesisSolver from './components/AnamnesisSolver';
 import KenntnispruefungHub from './components/KenntnispruefungHub';
 import { Sparkles, BookOpen, AlertCircle, ArrowRight, ShieldCheck, CheckCircle2 } from 'lucide-react';
 import { translations } from './i18n';
-import { apiFetch, getAuthToken, getAuthUser, setAuthUser, clearAuthSession } from './api';
+import { apiFetch, getAuthToken, getAuthUser, setAuthUser, clearAuthSession, startGuestSession } from './api';
 
 export default function App() {
   const [lang, setLang] = useState('tr'); // 'tr' | 'de'
   const t = translations[lang] || translations.tr;
 
   const [currentUser, setCurrentUser] = useState(() => getAuthUser());
-  const [authChecked, setAuthChecked] = useState(() => !getAuthToken());
+  const [authChecked, setAuthChecked] = useState(false);
+  const [authError, setAuthError] = useState(false);
+  // Eski hesaplar (ör. yerel yönetici) adresin sonuna #giris ekleyerek girebilir.
+  const [showLogin, setShowLogin] = useState(() => window.location.hash === '#giris');
 
   const [activeTab, setActiveTab] = useState('anamnesis'); // 'anamnesis', 'kp', 'create', 'chat', 'documents', 'quizzes', 'history', 'player', 'result'
   
@@ -51,39 +54,55 @@ export default function App() {
   const [errorMessage, setErrorMessage] = useState('');
   const [infoBanner, setInfoBanner] = useState('');
 
+  const openSession = async () => {
+    setAuthError(false);
+    setAuthChecked(false);
+    try {
+      let user = null;
+      if (getAuthToken()) {
+        const res = await apiFetch('/api/auth/me');
+        user = res.ok ? (await res.json()).user : null;
+      } else {
+        user = await startGuestSession();
+      }
+      if (user) setAuthUser(user);
+      setCurrentUser(user);
+    } catch {
+      setAuthError(true);
+    } finally {
+      setAuthChecked(true);
+    }
+  };
+
+  const clearUserData = () => {
+    setDocuments([]);
+    setSelectedDocId(null);
+    setQuizzes([]);
+    setResults([]);
+    setSettings(null);
+  };
+
   useEffect(() => {
     const handleUnauthorized = () => {
+      clearUserData();
       setCurrentUser(null);
-      setDocuments([]);
-      setQuizzes([]);
-      setResults([]);
-      setSettings(null);
     };
+    const handleRenewed = (event) => {
+      clearUserData();
+      setCurrentUser(event.detail);
+      setInfoBanner('Önceki oturum sona erdi, yenisi açıldı. API anahtarınızı ve PDF\'lerinizi yeniden eklemeniz gerekebilir.');
+      setTimeout(() => setInfoBanner(''), 12000);
+    };
+    const handleHash = () => setShowLogin(window.location.hash === '#giris');
     window.addEventListener('auth:unauthorized', handleUnauthorized);
-
-    const token = getAuthToken();
-    if (!token) {
-      setAuthChecked(true);
-    } else {
-      apiFetch('/api/auth/me')
-        .then((res) => (res.ok ? res.json() : null))
-        .then((data) => {
-          if (data?.user) {
-            setAuthUser(data.user);
-            setCurrentUser(data.user);
-          } else {
-            clearAuthSession();
-            setCurrentUser(null);
-          }
-        })
-        .catch(() => {
-          clearAuthSession();
-          setCurrentUser(null);
-        })
-        .finally(() => setAuthChecked(true));
-    }
-
-    return () => window.removeEventListener('auth:unauthorized', handleUnauthorized);
+    window.addEventListener('auth:renewed', handleRenewed);
+    window.addEventListener('hashchange', handleHash);
+    openSession();
+    return () => {
+      window.removeEventListener('auth:unauthorized', handleUnauthorized);
+      window.removeEventListener('auth:renewed', handleRenewed);
+      window.removeEventListener('hashchange', handleHash);
+    };
   }, []);
 
   // İlk veri yükleme (yalnızca oturum açıldığında)
@@ -314,23 +333,42 @@ export default function App() {
 
   const handleLogout = () => {
     clearAuthSession();
+    clearUserData();
     setCurrentUser(null);
-    setDocuments([]);
-    setQuizzes([]);
-    setResults([]);
-    setSettings(null);
+    setActiveTab('anamnesis');
+    openSession();
   };
 
   if (!authChecked) {
     return (
       <div className="min-h-screen bg-slate-950 text-slate-300 flex items-center justify-center text-sm">
-        Oturum kontrol ediliyor...
+        Yükleniyor...
       </div>
     );
   }
 
-  if (!currentUser) {
-    return <AuthScreen onAuthenticated={(user) => setCurrentUser(user)} />;
+  if (authError) {
+    return (
+      <div className="min-h-screen bg-slate-950 text-slate-300 flex flex-col items-center justify-center gap-3 text-sm">
+        <p>Sunucuya ulaşılamadı. Sunucu uyanıyor olabilir.</p>
+        <button onClick={openSession} className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-semibold">
+          Tekrar dene
+        </button>
+      </div>
+    );
+  }
+
+  if (showLogin || !currentUser) {
+    return (
+      <AuthScreen
+        onAuthenticated={(user) => {
+          clearUserData();
+          setCurrentUser(user);
+          window.history.replaceState(null, '', window.location.pathname);
+          setShowLogin(false);
+        }}
+      />
+    );
   }
 
   const activeDoc = documents.find((d) => d.id === selectedDocId);

@@ -35,7 +35,26 @@ export function clearAuthSession() {
   localStorage.removeItem(USER_KEY);
 }
 
-export async function apiFetch(url, options = {}) {
+let guestRequest = null;
+
+// Giriş ekranı olmadan oturum açar. Aynı anda gelen istekler tek misafir oturumunu paylaşır.
+// Üyelik sunucuda açıksa (ALTUG_MEMBERSHIP=on) null döner.
+export function startGuestSession() {
+  if (!guestRequest) {
+    guestRequest = (async () => {
+      const res = await fetch('/api/auth/guest', { method: 'POST' });
+      if (res.status === 403) return null;
+      if (!res.ok) throw new Error('Oturum başlatılamadı.');
+      const data = await res.json();
+      setAuthToken(data.token);
+      setAuthUser(data.user);
+      return data.user;
+    })().finally(() => { guestRequest = null; });
+  }
+  return guestRequest;
+}
+
+export async function apiFetch(url, options = {}, retried = false) {
   const token = getAuthToken();
   const headers = new Headers(options.headers || {});
   if (token && !headers.has('Authorization')) {
@@ -47,9 +66,16 @@ export async function apiFetch(url, options = {}) {
     headers,
   });
 
-  if (res.status === 401 && token === getAuthToken() && !url.startsWith('/api/auth/login') && !url.startsWith('/api/auth/register')) {
-    clearAuthSession();
-    window.dispatchEvent(new CustomEvent('auth:unauthorized'));
+  if (res.status === 401 && !url.startsWith('/api/auth/login') && !url.startsWith('/api/auth/register')) {
+    // Sunucu verisi sıfırlanınca eski oturum geçersiz kalır: yeni misafir oturumu açıp isteği tekrarla.
+    if (token === getAuthToken()) {
+      clearAuthSession();
+      const user = await startGuestSession().catch(() => null);
+      window.dispatchEvent(new CustomEvent(user ? 'auth:renewed' : 'auth:unauthorized', { detail: user }));
+    } else if (guestRequest) {
+      await guestRequest.catch(() => null);
+    }
+    if (!retried && getAuthToken()) return apiFetch(url, options, true);
   }
 
   return res;

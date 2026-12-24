@@ -32,8 +32,9 @@ from db import (
 from pdf_processor import extract_pdf_structure, get_topic_content, analyze_kp_alignment
 from quiz_generator import generate_quiz_prompt, call_gemini_api, generate_mock_quiz
 from chat_assistant import prepare_chat_context, call_gemini_chat, generate_mock_chat_response
-from anamnesis_solver import solve_anamnesis_case, generate_mock_anamnesis_solution, translate_anamnesis_analysis
-from case_simulator import generate_12_question_case, evaluate_user_case_answers, generate_mock_12_case, translate_case_exam
+from anamnesis_solver import solve_anamnesis_case, translate_anamnesis_analysis
+from case_simulator import generate_12_question_case, evaluate_user_case_answers, translate_case_exam
+from case_variety import generate_varied, is_generic_topic
 from kp_curriculum import get_curriculum_payload
 from kp_simulator import (
     EvaluationUnavailable,
@@ -226,6 +227,23 @@ def login(req: AuthRequest, request: Request = None):
     if user["status"] != "approved":
         raise HTTPException(status_code=403, detail="Üyelik onay bekliyor veya engellendi.")
     token = create_access_token(user_id=user["id"], username=user["username"], token_version=user["token_version"])
+    return {"success": True, "token": token, "user": user}
+
+def membership_enabled() -> bool:
+    """Üyelik ekranı şimdilik kapalı. Geri açmak için ALTUG_MEMBERSHIP=on tanımlayın."""
+    return os.environ.get("ALTUG_MEMBERSHIP", "off").strip().lower() == "on"
+
+@app.post("/api/auth/guest")
+def guest_session(request: Request = None):
+    """Giriş istemeden oturum açar. Her tarayıcı kendi verisini görür; ortak hesap kullanılmaz."""
+    if membership_enabled():
+        raise HTTPException(status_code=403, detail="Üyelik girişi gerekiyor.")
+    # Vekil sunucu arkasında tüm ziyaretçiler aynı IP'yi paylaşabilir; sınır bu yüzden geniş.
+    ip = request.client.host if request and request.client else "local"
+    check_auth_rate_limit("guest-ip", ip, 300, 3600)
+    user = admin_store.create_guest()
+    token = create_access_token(user_id=user["id"], username=user["username"],
+                                ttl_seconds=365 * 24 * 60 * 60, token_version=user["token_version"])
     return {"success": True, "token": token, "user": user}
 
 @app.get("/api/auth/me")
@@ -877,8 +895,7 @@ async def solve_anamnesis_endpoint(req: AnamnesisSolveRequest, current_user: dic
         except Exception as e:
             raise HTTPException(status_code=500, detail=f"Anamnez çözümü sırasında hata oluştu: Provider request failed.")
     else:
-        mock_res = generate_mock_anamnesis_solution(language=language)
-        return {"success": True, "analysis": mock_res, "is_mock": True}
+        raise HTTPException(status_code=503, detail="AI API anahtarı tanımlı değil. Ayarlardan anahtarınızı ekleyin.")
 
 @app.post("/api/translate-analysis")
 async def translate_analysis_endpoint(req: TranslateAnalysisRequest, current_user: dict = Depends(get_current_user)):
@@ -900,7 +917,7 @@ async def translate_analysis_endpoint(req: TranslateAnalysisRequest, current_use
         except Exception as e:
             raise HTTPException(status_code=500, detail=f"Çeviri hatası: Provider request failed.")
     else:
-        return {"success": True, "analysis": generate_mock_anamnesis_solution(language=req.target_language)}
+        raise HTTPException(status_code=503, detail="AI API anahtarı tanımlı değil. Ayarlardan anahtarınızı ekleyin.")
 
 # ----------------- 12 SORULUK VAKA OLUŞTURUCU & SINAV SİMÜLATÖRÜ -----------------
 
@@ -937,7 +954,8 @@ async def generate_case_exam_endpoint(req: GenerateCaseExamRequest, current_user
                 raise HTTPException(status_code=400, detail="Seçilen konu bulunamadı.")
             topic = selected_topic["title"]
         try:
-            context_text, refs = build_exam_sources(selected_doc_ids, user_id, topic=topic, topic_id=req.topic_id)
+            context_text, refs = build_exam_sources(
+                selected_doc_ids, user_id, topic="" if is_generic_topic(topic) else topic, topic_id=req.topic_id)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         if not context_text:
@@ -945,20 +963,29 @@ async def generate_case_exam_endpoint(req: GenerateCaseExamRequest, current_user
 
     if api_key and len(api_key.strip()) > 10:
         try:
-            case_data = await generate_12_question_case(
-                topic=topic,
-                context_text=context_text,
-                source_type=source_type,
-                language=language,
-                urgency_type=req.urgency_type or "auto",
-                api_key=api_key.strip(),
-                model_name=model_name
-            )
-            from exam_sources import repeated_case
-            if repeated_case(case_data, user_id):
-                raise HTTPException(status_code=409, detail="Vaka önceki vakaya çok benziyor. Yeniden üretin.")
+            async def call(plan, instruction):
+                return await generate_12_question_case(
+                    topic=plan["operation"],
+                    context_text=context_text,
+                    source_type=source_type,
+                    language=language,
+                    urgency_type=plan.get("urgency") or "auto",
+                    api_key=api_key.strip(),
+                    model_name=model_name,
+                    variety_instruction=instruction,
+                )
+
+            def extract(case):
+                source = case.get("german") or case
+                return source.get("title", ""), source.get("patient_story", "")
+
+            case_data, similar = await generate_varied(
+                user_id, "case12", call, extract, topic=topic, urgency=req.urgency_type or "auto")
             case_data["source_refs"] = refs
-            return {"success": True, "case": case_data, "is_mock": False}
+            payload = {"success": True, "case": case_data, "is_mock": False}
+            if similar:
+                payload["warning"] = "Bu vaka öncekilere benziyor olabilir. Farklı bir konu veya kitap seçerek yeniden üretebilirsiniz."
+            return payload
         except HTTPException:
             raise
         except Exception as exc:
@@ -988,10 +1015,7 @@ async def translate_case_endpoint(req: TranslateCaseRequest, current_user: dict 
         except Exception as e:
             raise HTTPException(status_code=500, detail=f"Vaka çeviri hatası: Provider request failed.")
     else:
-        # Mock çeviri fallback
-        topic = req.case_data.get("title") or req.case_data.get("german", {}).get("title") or "Klinik Vaka"
-        mock_case = generate_mock_12_case(topic=topic, language=target_lang)
-        return {"success": True, "case": mock_case, "is_mock": True}
+        raise HTTPException(status_code=503, detail="AI API anahtarı tanımlı değil. Ayarlardan anahtarınızı ekleyin.")
 
 @app.post("/api/evaluate-case-exam")
 async def evaluate_case_exam_endpoint(req: EvaluateCaseExamRequest, current_user: dict = Depends(get_current_user)):

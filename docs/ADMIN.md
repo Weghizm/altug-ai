@@ -49,3 +49,11 @@ Yönetici panelinden parola değiştirildiğinde eski oturumların tamamı geçe
 `python -m unittest discover -s backend -p test_auth_isolation.py -v`
 komutlarını bağımlılıklar kurulduktan sonra çalıştırın. Frontend için
 `npm ci` ve `npm run build` komutlarını frontend dizininde çalıştırın.
+
+## Üyeliksiz giriş (geçici)
+
+Giriş ekranı şimdilik kapalıdır. Her tarayıcı `POST /api/auth/guest` ile kendi misafir oturumunu alır ve yalnızca kendi verisini görür.
+
+- Üyeliği geri açmak için ortam değişkeni olarak `ALTUG_MEMBERSHIP=on` tanımlayın.
+- Mevcut hesaplar adresin sonuna `#giris` ekleyerek giriş yapabilir.
+- Hesaplar ve hesap verileri silinmedi.

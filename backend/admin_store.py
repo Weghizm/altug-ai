@@ -49,6 +49,19 @@ def register_account(username, password_hash, bootstrap=False, invitation=None):
         conn.close()
 
 
+def create_guest():
+    """Parolasız misafir hesabı. Parola özeti geçersiz olduğu için bu hesapla giriş yapılamaz."""
+    uid = str(uuid.uuid4())
+    conn = db.get_db_connection()
+    try:
+        conn.execute("INSERT INTO users (id, username, password_hash, created_at, role, status, plan) "
+                     "VALUES (?, ?, '!', ?, 'guest', 'approved', 'free')", (uid, "misafir-" + uid[:12], _now()))
+        conn.commit()
+    finally:
+        conn.close()
+    return db.get_user_by_id(uid)
+
+
 def list_users():
     conn = db.get_db_connection()
     try:

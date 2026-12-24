@@ -318,10 +318,7 @@ export default function CaseSimulator({ lang = 'tr', documents = [], selectedDoc
         finalTopic = lang === 'de' ? 'Zufälliger klinischer Fall aus den Quellen' : 'Kaynaklardan rastgele klinik vaka';
       }
     } else {
-      if (!finalTopic) {
-        setErrorMessage(lang === 'de' ? 'Bitte geben Sie ein medizinisches Fallthema ein.' : 'Lütfen bir klinik vaka konusu girin.');
-        return;
-      }
+      // Konu boşsa sunucu, son vakalarda kullanılmayan bir ameliyat seçer.
     }
 
     setErrorMessage('');

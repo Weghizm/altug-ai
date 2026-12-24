@@ -1,14 +1,12 @@
 """Select bounded, user-owned textbook excerpts for varied exam generation."""
 import random
 import re
-import secrets
 from collections import defaultdict, deque
 
 from db import get_document_by_id
 from pdf_processor import get_topic_content
 
-_recent = defaultdict(lambda: deque(maxlen=12))
-_stories = defaultdict(lambda: deque(maxlen=12))
+_recent = defaultdict(lambda: deque(maxlen=60))
 _rng = random.SystemRandom()
 
 
@@ -36,12 +34,13 @@ def build_exam_sources(doc_ids, user_id, target_tags=(), topic="", topic_id=None
             end = max(start, int(t.get("end_page", start)))
             title = str(t.get("title", ""))
             tags = set(t.get("kp_tags") or [])
-            relevance = 3 * len(tags.intersection(target_tags))
-            relevance += len(words.intersection(re.findall(r"\w{4,}", title.lower()))) * 3
+            # Tek eşleşme yeterli: etiket sayısını toplamak, genel bölümleri her seferinde kazandırıyordu.
+            relevance = 3 if tags.intersection(target_tags) else 0
+            relevance += 3 * min(3, len(words.intersection(re.findall(r"\w{4,}", title.lower()))))
             # Sample throughout long chapters as well as across chapters.
             page = _rng.randint(start, end)
-            key = (doc["id"], page)
-            penalty = 5 if key in _recent[user_id] else 0
+            key = (doc["id"], t.get("id") or title, start)
+            penalty = 6 if key in _recent[user_id] else 0
             candidates.append((relevance - penalty + _rng.random() * 4, title, page, end, key))
         candidates.sort(key=lambda c: c[0], reverse=True)
         used = set()
@@ -66,26 +65,3 @@ def build_exam_sources(doc_ids, user_id, target_tags=(), topic="", topic_id=None
         if not used:
             raise ValueError("Seçilen kitaplardan birinde okunabilir metin bulunamadı. OCR gerekebilir.")
     return "\n\n".join(excerpts), references
-
-
-def variation_instruction():
-    return ("Neue, eigenständige Prüfung erstellen. Variiere klinisch plausibel Alter, "
-            "Vorerkrankungen, Eingriff, Setting, Verlauf und Prüfungsfragen. "
-            "Nutze die angegebenen Quellen gemeinsam und kennzeichne Unsicherheit. "
-            "Keine wörtlichen längeren Buchpassagen übernehmen. "
-            f"Wenn klinisch passend, bevorzuge die Altersgruppe {_rng.choice(['18–30', '31–45', '46–60', '61–75', '76+'])}. "
-            f"Variationskennung: {secrets.token_hex(8)}.")
-
-
-def repeated_case(case, user_id):
-    """Reject near-identical generated stories within this process."""
-    story = (case.get("german") or case).get("patient_story", "")
-    words = re.findall(r"\w+", str(story).lower())
-    if len(words) < 20:
-        return False
-    grams = {hash(tuple(words[i:i + 4])) for i in range(len(words) - 3)}
-    for previous in _stories[user_id]:
-        if len(grams & previous) / max(1, len(grams | previous)) > 0.72:
-            return True
-    _stories[user_id].append(grams)
-    return False

@@ -58,8 +58,8 @@ Erstelle anhand des Themas/Quelltexts ein hochprofessionelles, 4-SEITIGES ZWEISP
 Antworte AUSSCHLIESSLICH im folgenden reinen JSON-Format:
 {
   "german": {
-    "title": "Titel des Falles (z.B. Elektive laparoskopische Cholezystektomie - Anästhesie-Management)",
-    "patient_profile": { "age": "52", "gender": "weiblich", "chief_complaint": "Geplante elektive Operation bei symptomatischer Cholezystolithiasis" },
+    "title": "Titel des Falles laut Fallplan",
+    "patient_profile": { "age": "...", "gender": "...", "chief_complaint": "..." },
     "patient_story": "Ausführliche Patientenanamnese mit Vorerkrankungen, Medikamenten, Nüchternheitsstatus...",
     "vital_and_findings": "Körperlicher Untersuchungsbefund, Vitalparameter (RR, HF, SpO2), Labor, EKG, ASA-Klasse...",
     "anamnesis_summary": "Strukturierte Anamnese-Zusammenfassung und Anästhesie-Planung nach DGAI-Standard...",
@@ -79,8 +79,8 @@ Antworte AUSSCHLIESSLICH im folgenden reinen JSON-Format:
     ]
   },
   "turkish": {
-    "title": "Vakanın Başlığı (Örn: Elektif Laparoskopik Kolesistektomi - Anestezi Yönetimi)",
-    "patient_profile": { "age": "52", "gender": "Kadın", "chief_complaint": "Semptomatik safra kesesi taşı nedeniyle planlı elektif ameliyat" },
+    "title": "Vakanın Başlığı",
+    "patient_profile": { "age": "...", "gender": "...", "chief_complaint": "..." },
     "patient_story": "Ayrıntılı hasta öyküsü, özgeçmiş, kullandığı ilaçlar, açlık durumu (6h/2h tam), anestezi riskleri...",
     "vital_and_findings": "Fizik muayene, vital parametreler (TA, Nabız, SpO2), laboratuvar ve EKG bulguları, ASA skoru...",
     "anamnesis_summary": "DGAI ve Almanya ATA standartlarına uygun yapılandırılmış anestezi ve epikriz planı...",
@@ -237,7 +237,8 @@ async def generate_12_question_case(
     language: str = "tr",
     urgency_type: str = "auto",
     api_key: str = "",
-    model_name: str = "gemini-3.6-flash"
+    model_name: str = "gemini-3.6-flash",
+    variety_instruction: str = ""
 ) -> Dict[str, Any]:
     """
     Gemini 3.6 Flash ile Yüklü PDF'lerden veya Web'den 4 SAYFALIK İKİ DİLLİ (Almanca + Türkçe) klinik vaka kitapçığı üretir.
@@ -281,8 +282,7 @@ Konu / Başlık: {topic}
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{clean_model}:generateContent"
     headers = {"Content-Type": "application/json", "x-goog-api-key": api_key}
     
-    from exam_sources import variation_instruction
-    user_text += "\n" + variation_instruction()
+    user_text += "\n" + variety_instruction
 
     payload = {
         "contents": [{"parts": [{"text": user_text}]}],

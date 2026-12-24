@@ -2,6 +2,7 @@ import sys
 import os
 import tempfile
 import unittest
+import uuid
 from pathlib import Path
 from unittest.mock import patch, AsyncMock
 
@@ -30,10 +31,17 @@ class SourceTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 sources.build_exam_sources(["foreign"], "user")
 
-    def test_repeated_story_detected(self):
-        story = {"german": {"patient_story": " ".join("word" + str(i) for i in range(40))}}
-        self.assertFalse(sources.repeated_case(story, "test"))
-        self.assertTrue(sources.repeated_case(story, "test"))
+    def test_broadly_tagged_chapters_do_not_monopolise(self):
+        tags = ["KB1", "KB2", "KB5", "KB6", "KB8"]
+        topics = [{"id": str(i), "title": f"Kapitel {i}", "start_page": i * 20 + 1, "end_page": i * 20 + 20,
+                   "kp_tags": tags if i < 3 else tags[:i % 3]} for i in range(40)]
+        doc = {"id": "book", "filename": "book", "filepath": "book", "topics": topics}
+        seen = set()
+        with patch.object(sources, "get_document_by_id", return_value=doc), \
+             patch.object(sources, "get_topic_content", return_value="text"):
+            for _ in range(100):
+                seen.update(r["title"] for r in sources.build_exam_sources(["book"], uuid.uuid4().hex, tags)[1])
+        self.assertGreater(len(seen), 20)
 
 
 class GenerationTests(unittest.IsolatedAsyncioTestCase):
