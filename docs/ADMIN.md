@@ -57,3 +57,11 @@ Giriş ekranı şimdilik kapalıdır. Her tarayıcı `POST /api/auth/guest` ile 
 - Üyeliği geri açmak için ortam değişkeni olarak `ALTUG_MEMBERSHIP=on` tanımlayın.
 - Mevcut hesaplar adresin sonuna `#giris` ekleyerek giriş yapabilir.
 - Hesaplar ve hesap verileri silinmedi.
+
+## V2 yapay zeka anahtarları
+
+- Sağlayıcı anahtarları kullanıcı ayarlarında, sunucudaki SQLite içinde şifrelenmeden saklanır.
+- **Bu cihazda hatırla** varsayılan olarak kapalıdır. İşaretlenirse anahtar ayrıca tarayıcının localStorage alanına yazılır ve sunucu verisi silinince otomatik geri yüklenir. O tarayıcıyı kullanan herkes anahtara ulaşabilir.
+- Üye hesaplarının cihaz kayıtları ayrıdır. Aynı tarayıcıdaki misafir oturumları ortak kaydı kullanır.
+- **Sil** hem sunucudaki hem cihazdaki kaydı kaldırır.
+- Gemini dışındaki sağlayıcılarda 12 soruluk vaka iki istekle hazırlanır: önce Almanca, sonra Türkçe.

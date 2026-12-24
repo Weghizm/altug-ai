@@ -3,7 +3,7 @@ import { Sparkles, Stethoscope, CheckCircle2, AlertCircle, Loader2, Send, Copy, 
 import { translations } from '../i18n';
 import { apiFetch } from '../api';
 
-export default function CaseSimulator({ lang = 'tr', documents = [], selectedDocId }) {
+export default function CaseSimulator({ lang = 'tr', documents = [], selectedDocId, aiPayload = {}, ensureKey = () => true }) {
   const t = translations[lang] || translations.tr;
 
   const handlePrint = () => {
@@ -95,10 +95,10 @@ export default function CaseSimulator({ lang = 'tr', documents = [], selectedDoc
   // Aşama durumu: 'config' (vaka üret) | 'solving' (çalışma ve sınav ekranı) | 'evaluation' (karşılaştırmalı karne)
   const [stage, setStage] = useState('config'); // 'config', 'solving', 'evaluation'
   
-  // Çözüm Ekranı Görünüm Modu: 'booklet' (📖 4 Sayfalık İki Dilli Kitapçık) | 'exam' (✍️ İnteraktif Kendini Dene & Çöz)
+  // Çözüm Ekranı Görünüm Modu: 'booklet' (4 Sayfalık İki Dilli Kitapçık) | 'exam' (İnteraktif Kendini Dene & Çöz)
   const [activeTabMode, setActiveTabMode] = useState('booklet'); 
 
-  // Sınav Çözüm Yöntemi: 'text' (✍️ Klavyeyle Yaz) | 'photo' (📷 El Yazısı Fotoğrafı Yükle)
+  // Sınav Çözüm Yöntemi: 'text' (Klavyeyle Yaz) | 'photo' (El Yazısı Fotoğrafı Yükle)
   const [inputMode, setInputMode] = useState('text');
   const [uploadedImages, setUploadedImages] = useState([]); // [{ id, name, mimeType, base64 }]
   const [isUploadingImage, setIsUploadingImage] = useState(false);
@@ -139,7 +139,7 @@ export default function CaseSimulator({ lang = 'tr', documents = [], selectedDoc
 
   // 12 Soruluk Vaka ve Sınavı Diğer Dile Çevir / Senkronize Et (Almanca <-> Türkçe)
   const handleTranslateCase = async (targetLang = 'tr') => {
-    if (!caseData) return;
+    if (!caseData || !ensureKey()) return;
     setIsTranslatingCase(true);
     setErrorMessage('');
     try {
@@ -148,7 +148,8 @@ export default function CaseSimulator({ lang = 'tr', documents = [], selectedDoc
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           case_data: caseData,
-          target_language: targetLang
+          target_language: targetLang,
+          ...aiPayload
         })
       });
       const data = await res.json();
@@ -321,6 +322,7 @@ export default function CaseSimulator({ lang = 'tr', documents = [], selectedDoc
       // Konu boşsa sunucu, son vakalarda kullanılmayan bir ameliyat seçer.
     }
 
+    if (!ensureKey()) return;
     setErrorMessage('');
     setIsGenerating(true);
     setCaseData(null);
@@ -347,7 +349,8 @@ export default function CaseSimulator({ lang = 'tr', documents = [], selectedDoc
           topic_id: (sourceType === 'pdf' && selectedCaseDocIds.length === 1) ? (selectedTopicId || null) : null,
           source_type: sourceType,
           language: lang,
-          urgency_type: finalUrgency
+          urgency_type: finalUrgency,
+          ...aiPayload
         })
       });
 
@@ -412,7 +415,7 @@ export default function CaseSimulator({ lang = 'tr', documents = [], selectedDoc
 
   // 3. Değerlendirme İste (Metin veya El Yazısı Fotoğrafları ile)
   const handleSubmitEvaluation = async () => {
-    if (!caseData) return;
+    if (!caseData || !ensureKey()) return;
 
     if (inputMode === 'photo' && uploadedImages.length === 0) {
       alert(lang === 'de' ? 'Bitte laden Sie mindestens ein Foto Ihrer handschriftlichen Antworten hoch.' : 'Lütfen el yazısıyla çözdüğünüz sayfaların en az 1 fotoğrafını yükleyin.');
@@ -439,7 +442,8 @@ export default function CaseSimulator({ lang = 'tr', documents = [], selectedDoc
           case_data: caseData,
           user_answers: inputMode === 'text' ? userAnswers : null,
           images: inputMode === 'photo' ? uploadedImages : null,
-          language: examLanguage || lang
+          language: examLanguage || lang,
+          ...aiPayload
         })
       });
 
@@ -507,10 +511,10 @@ export default function CaseSimulator({ lang = 'tr', documents = [], selectedDoc
 
       {/* ----------------- 1. AŞAMA: VAKA OLUŞTURMA & KAYNAK SEÇİMİ ----------------- */}
       {stage === 'config' && (
-        <div className="no-print bg-slate-900/90 border border-slate-800 rounded-3xl p-6 sm:p-8 shadow-xl space-y-6">
+        <div className="no-print bg-slate-900/90 border border-slate-800 rounded-2xl p-6 sm:p-8 shadow-xl space-y-6">
           
           <div>
-            <span className="text-[11px] font-bold uppercase tracking-wider text-teal-400 px-3 py-1 rounded-full bg-teal-500/10 border border-teal-500/20">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-teal-400 px-3 py-1 rounded-full bg-teal-500/10 border border-teal-500/20 inline-block">
               {lang === 'de' ? 'FSP / KP 4-Seiten Fallgenerator' : '4 Sayfalık İki Dilli Klinik Vaka ve Sınav Üretici'}
             </span>
             <h2 className="text-xl sm:text-2xl font-black text-white mt-2">
@@ -535,7 +539,7 @@ export default function CaseSimulator({ lang = 'tr', documents = [], selectedDoc
               }`}
             >
               <BookOpen className="w-4 h-4" />
-              <span>{lang === 'de' ? 'Aus hochgeladenen PDFs' : '📚 Yüklü PDF Kitaplarımdan'}</span>
+              <span>{lang === 'de' ? 'Aus hochgeladenen PDFs' : 'Yüklü PDF Kitaplarımdan'}</span>
             </button>
 
             <button
@@ -548,7 +552,7 @@ export default function CaseSimulator({ lang = 'tr', documents = [], selectedDoc
               }`}
             >
               <Globe className="w-4 h-4" />
-              <span>{lang === 'de' ? 'Weltweite Webliteratur' : '🌍 Web & Tıp Literatüründen'}</span>
+              <span>{lang === 'de' ? 'Weltweite Webliteratur' : 'Web & Tıp Literatüründen'}</span>
             </button>
           </div>
 
@@ -671,8 +675,8 @@ export default function CaseSimulator({ lang = 'tr', documents = [], selectedDoc
                 {urgencyType === 'elective' 
                   ? (lang === 'de' ? '✅ Nüchtern, prämediziert, LMA/ITN' : '✅ Açlık tam, premedike, elektif entübasyon/LMA') 
                   : urgencyType === 'emergency' 
-                    ? (lang === 'de' ? '🚨 Nicht nüchtern, Notfall-RSI' : '🚨 Tok/açlık belirsiz, acil RSI indüksiyonu')
-                    : (lang === 'de' ? '⚡ Automatisch nach Thema' : '⚡ Konu başlığına göre otomatik')}
+                    ? (lang === 'de' ? 'Nicht nüchtern, Notfall-RSI' : 'Tok/açlık belirsiz, acil RSI indüksiyonu')
+                    : (lang === 'de' ? 'Automatisch nach Thema' : 'Konu başlığına göre otomatik')}
               </span>
             </label>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 p-1.5 bg-slate-950/80 rounded-2xl border border-slate-800">
@@ -687,7 +691,7 @@ export default function CaseSimulator({ lang = 'tr', documents = [], selectedDoc
                     : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900 border border-transparent'
                 }`}
               >
-                <span>📅 {lang === 'de' ? 'Elektiver Eingriff (Planmäßig)' : 'Elektif / Planlanmış Ameliyat'}</span>
+                <span>{lang === 'de' ? 'Elektiver Eingriff (Planmäßig)' : 'Elektif / Planlanmış Ameliyat'}</span>
               </button>
 
               {/* 2. Acil / Akut Ameliyat */}
@@ -700,7 +704,7 @@ export default function CaseSimulator({ lang = 'tr', documents = [], selectedDoc
                     : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900 border border-transparent'
                 }`}
               >
-                <span>🚨 {lang === 'de' ? 'Notfalleingriff (Akut / RSI)' : 'Acil / Akut Ameliyat (RSI)'}</span>
+                <span>{lang === 'de' ? 'Notfalleingriff (Akut / RSI)' : 'Acil / Akut Ameliyat (RSI)'}</span>
               </button>
 
               {/* 3. Otomatik */}
@@ -713,7 +717,7 @@ export default function CaseSimulator({ lang = 'tr', documents = [], selectedDoc
                     : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900 border border-transparent'
                 }`}
               >
-                <span>⚡ {lang === 'de' ? 'Automatisch' : 'Otomatik / Konuya Göre'}</span>
+                <span>{lang === 'de' ? 'Automatisch' : 'Otomatik / Konuya Göre'}</span>
               </button>
 
             </div>
@@ -826,7 +830,7 @@ export default function CaseSimulator({ lang = 'tr', documents = [], selectedDoc
               <>
                 <Sparkles className="w-5 h-5 text-teal-200" />
                 <span>
-                  {lang === 'de' ? '📖 4-Seiten Prüfungssimulation Jetzt Erstellen' : '📖 4 Sayfalık İki Dilli Vaka Kitapçığını Oluştur'}
+                  {lang === 'de' ? '4-Seiten Prüfungssimulation Jetzt Erstellen' : '4 Sayfalık İki Dilli Vaka Kitapçığını Oluştur'}
                 </span>
               </>
             )}
@@ -848,10 +852,10 @@ export default function CaseSimulator({ lang = 'tr', documents = [], selectedDoc
           )}
 
           {/* Üst Navigasyon & Aksiyon Kontrol Çubuğu (Yazdırmada Gizli) */}
-          <div className="no-print bg-slate-900/90 border border-slate-800 rounded-3xl p-4 sm:p-5 shadow-xl flex flex-col md:flex-row items-center justify-between gap-4">
+          <div className="no-print bg-slate-900/90 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-xl flex flex-col gap-4">
             
             {/* Çalışma Modu Seçici */}
-            <div className="flex items-center p-1 bg-slate-950 rounded-2xl border border-slate-800 w-full md:w-auto">
+            <div className="flex items-center p-1 bg-slate-950 rounded-2xl border border-slate-800 w-full">
               <button
                 type="button"
                 onClick={() => setActiveTabMode('booklet')}
@@ -862,7 +866,7 @@ export default function CaseSimulator({ lang = 'tr', documents = [], selectedDoc
                 }`}
               >
                 <BookMarked className="w-4 h-4" />
-                <span>📖 4 Sayfalık İki Dilli Kitapçık (DE + TR)</span>
+                <span>4 Sayfalık İki Dilli Kitapçık (DE + TR)</span>
               </button>
 
               <button
@@ -875,12 +879,12 @@ export default function CaseSimulator({ lang = 'tr', documents = [], selectedDoc
                 }`}
               >
                 <Edit3 className="w-4 h-4" />
-                <span>✍️ İnteraktif Çöz & AI Puanı İste</span>
+                <span>İnteraktif Çöz & AI Puanı İste</span>
               </button>
             </div>
 
             {/* Aksiyon Butonları */}
-            <div className="flex flex-wrap items-center space-x-2 w-full md:w-auto justify-end gap-1.5">
+            <div className="flex flex-wrap items-center gap-2">
               {/* ÇEVİRİ BUTONU: TÜRKÇEYE ÇEVİR */}
               <button
                 type="button"
@@ -928,7 +932,7 @@ export default function CaseSimulator({ lang = 'tr', documents = [], selectedDoc
                 ) : (
                   <>
                     <Download className="w-4 h-4 text-emerald-200" />
-                    <span>📥 4 Sayfalık PDF İndir</span>
+                    <span>4 Sayfalık PDF İndir</span>
                   </>
                 )}
               </button>
@@ -940,7 +944,7 @@ export default function CaseSimulator({ lang = 'tr', documents = [], selectedDoc
                 className="flex items-center space-x-1.5 px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 hover:border-teal-500 text-slate-300 hover:text-white text-xs font-bold shadow-md transition-all"
               >
                 <Printer className="w-4 h-4 text-teal-300" />
-                <span>🖨️ Yazdır / Önizleme</span>
+                <span>Yazdır / Önizleme</span>
               </button>
 
               <button
@@ -978,7 +982,7 @@ export default function CaseSimulator({ lang = 'tr', documents = [], selectedDoc
               {/* Kitapçık Sayfa / Dil Filtresi ve Durum Çubuğu */}
               <div className="no-print flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-950/80 border border-slate-800 p-3 sm:p-3.5 rounded-2xl shadow-inner">
                 <div className="flex items-center space-x-2">
-                  <span className="text-xs font-bold text-slate-400">📄 Sayfa Görünümü:</span>
+                  <span className="text-xs font-bold text-slate-400">Sayfa Görünümü:</span>
                   <div className="flex items-center p-1 bg-slate-900 rounded-xl border border-slate-800">
                     <button
                       type="button"
@@ -989,7 +993,7 @@ export default function CaseSimulator({ lang = 'tr', documents = [], selectedDoc
                           : 'text-slate-400 hover:text-slate-200'
                       }`}
                     >
-                      🌐 Tümü (4 Sayfa: DE + TR)
+                      Tümü (4 Sayfa: DE + TR)
                     </button>
                     <button
                       type="button"
@@ -1037,7 +1041,7 @@ export default function CaseSimulator({ lang = 'tr', documents = [], selectedDoc
               {(bookletPageFilter === 'all' || bookletPageFilter === 'de') && (
                 <>
                   {/* ---------------- 1. SAYFA (🇩🇪 DEUTSCH: ANAMNESE & 12 FRAGEN) ---------------- */}
-                  <div className="booklet-page bg-slate-900/90 border-2 border-teal-500/40 rounded-3xl p-6 sm:p-8 shadow-2xl space-y-4">
+                  <div className="booklet-page bg-slate-900/90 border-2 border-teal-500/40 rounded-2xl p-6 sm:p-8 shadow-2xl space-y-4">
                 
                 {/* Sayfa Başlığı */}
                 <div className="booklet-page-header flex justify-between items-center border-b border-teal-500/30 pb-2">
@@ -1109,7 +1113,7 @@ export default function CaseSimulator({ lang = 'tr', documents = [], selectedDoc
               </div>
 
               {/* ---------------- 2. SAYFA (🇩🇪 DEUTSCH: EPIKRISE & MUSTERLÖSUNGEN) ---------------- */}
-              <div className="booklet-page bg-slate-900/90 border-2 border-teal-500/40 rounded-3xl p-6 sm:p-8 shadow-2xl space-y-4">
+              <div className="booklet-page bg-slate-900/90 border-2 border-teal-500/40 rounded-2xl p-6 sm:p-8 shadow-2xl space-y-4">
                 
                 {/* Sayfa Başlığı */}
                 <div className="booklet-page-header flex justify-between items-center border-b border-teal-500/30 pb-2">
@@ -1166,7 +1170,7 @@ export default function CaseSimulator({ lang = 'tr', documents = [], selectedDoc
               {(bookletPageFilter === 'all' || bookletPageFilter === 'tr') && (
                 <>
                   {/* ---------------- 3. SAYFA (🇹🇷 TÜRKÇE: ANAMNEZ & 12 SORU) ---------------- */}
-              <div className="booklet-page bg-slate-900/90 border-2 border-blue-500/40 rounded-3xl p-6 sm:p-8 shadow-2xl space-y-4">
+              <div className="booklet-page bg-slate-900/90 border-2 border-blue-500/40 rounded-2xl p-6 sm:p-8 shadow-2xl space-y-4">
                 
                 {/* Sayfa Başlığı */}
                 <div className="booklet-page-header flex justify-between items-center border-b border-blue-500/30 pb-2">
@@ -1238,7 +1242,7 @@ export default function CaseSimulator({ lang = 'tr', documents = [], selectedDoc
               </div>
 
               {/* ---------------- 4. SAYFA (🇹🇷 TÜRKÇE: EPİKRİZ & 12 MODEL ÇÖZÜM) ---------------- */}
-              <div className="booklet-page bg-slate-900/90 border-2 border-blue-500/40 rounded-3xl p-6 sm:p-8 shadow-2xl space-y-4">
+              <div className="booklet-page bg-slate-900/90 border-2 border-blue-500/40 rounded-2xl p-6 sm:p-8 shadow-2xl space-y-4">
                 
                 {/* Sayfa Başlığı */}
                 <div className="booklet-page-header flex justify-between items-center border-b border-blue-500/30 pb-2">
@@ -1304,7 +1308,7 @@ export default function CaseSimulator({ lang = 'tr', documents = [], selectedDoc
               {/* Sınav Dili Seçici ve AI Çeviri Kontrol Çubuğu */}
               <div className="no-print flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-950/80 border border-slate-800 p-3 sm:p-3.5 rounded-2xl shadow-inner">
                 <div className="flex items-center space-x-2">
-                  <span className="text-xs font-bold text-slate-400">🌐 Sınav Dili:</span>
+                  <span className="text-xs font-bold text-slate-400">Sınav Dili:</span>
                   <div className="flex items-center p-1 bg-slate-900 rounded-xl border border-slate-800">
                     <button
                       type="button"
@@ -1349,7 +1353,7 @@ export default function CaseSimulator({ lang = 'tr', documents = [], selectedDoc
               </div>
 
               {/* Hasta Hikayesi Kartı */}
-              <div className="bg-slate-900/90 border-2 border-teal-500/40 rounded-3xl p-6 sm:p-8 shadow-2xl space-y-4">
+              <div className="bg-slate-900/90 border-2 border-teal-500/40 rounded-2xl p-6 sm:p-8 shadow-2xl space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800 pb-3">
                   <div>
                     <span className="text-[11px] font-bold uppercase tracking-wider text-teal-400 px-2.5 py-0.5 rounded-full bg-teal-500/10 border border-teal-500/20">
@@ -1392,7 +1396,7 @@ export default function CaseSimulator({ lang = 'tr', documents = [], selectedDoc
               </div>
 
               {/* Çözüm Yöntemi Seçimi & Gelişim Karnesi Butonu */}
-              <div className="flex flex-col sm:flex-row items-center justify-between bg-slate-900/90 border border-slate-800 p-2.5 rounded-3xl gap-3 shadow-lg">
+              <div className="flex flex-col sm:flex-row items-center justify-between bg-slate-900/90 border border-slate-800 p-2.5 rounded-2xl gap-3 shadow-lg">
                 <div className="flex items-center space-x-2 w-full sm:w-auto">
                   <button
                     type="button"
@@ -1404,7 +1408,7 @@ export default function CaseSimulator({ lang = 'tr', documents = [], selectedDoc
                     }`}
                   >
                     <Edit3 className="w-4 h-4 text-teal-400" />
-                    <span>✍️ Metin / Klavye ile Çöz</span>
+                    <span>Metin / Klavye ile Çöz</span>
                   </button>
 
                   <button
@@ -1417,7 +1421,7 @@ export default function CaseSimulator({ lang = 'tr', documents = [], selectedDoc
                     }`}
                   >
                     <Image className="w-4 h-4 text-purple-400" />
-                    <span>📷 El Yazısı Fotoğrafı Yükle</span>
+                    <span>El Yazısı Fotoğrafı Yükle</span>
                     {uploadedImages.length > 0 && (
                       <span className="px-1.5 py-0.5 text-[10px] bg-purple-500 text-white rounded-full font-black">
                         {uploadedImages.length} Sayfa
@@ -1440,10 +1444,10 @@ export default function CaseSimulator({ lang = 'tr', documents = [], selectedDoc
 
               {/* ----------------- SEÇENEK A: EL YAZISI FOTOĞRAFLARI YÜKLEME ALANI ----------------- */}
               {inputMode === 'photo' && (
-                <div className="bg-slate-900/90 border-2 border-purple-500/40 rounded-3xl p-6 sm:p-8 shadow-2xl space-y-6">
+                <div className="bg-slate-900/90 border-2 border-purple-500/40 rounded-2xl p-6 sm:p-8 shadow-2xl space-y-6">
                   <div className="space-y-1">
                     <span className="text-[11px] font-bold uppercase tracking-wider text-purple-400 px-3 py-1 rounded-full bg-purple-500/10 border border-purple-500/20">
-                      📷 Medikal OCR & El Yazısı Değerlendirme
+                      Medikal OCR & El Yazısı Değerlendirme
                     </span>
                     <h3 className="text-lg font-bold text-white pt-1">
                       {lang === 'de' ? 'Handschriftliche Antworten hochladen' : 'Yazdırdığınız Kitapçığın El Yazısı Fotoğraflarını Yükleyin'}
@@ -1477,7 +1481,7 @@ export default function CaseSimulator({ lang = 'tr', documents = [], selectedDoc
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     
                     {/* 1. Doğrudan Telefon Kamerasını Aç (Native - %100 Güvenli) */}
-                    <label className="border-2 border-dashed border-purple-500/60 hover:border-purple-400 rounded-3xl p-6 sm:p-8 flex flex-col items-center justify-center text-center cursor-pointer bg-purple-950/20 hover:bg-purple-950/40 transition-all group shadow-lg">
+                    <label className="border-2 border-dashed border-purple-500/60 hover:border-purple-400 rounded-2xl p-6 sm:p-8 flex flex-col items-center justify-center text-center cursor-pointer bg-purple-950/20 hover:bg-purple-950/40 transition-all group shadow-lg">
                       <input
                         type="file"
                         accept="image/*"
@@ -1489,7 +1493,7 @@ export default function CaseSimulator({ lang = 'tr', documents = [], selectedDoc
                         <Camera className="w-7 h-7" />
                       </div>
                       <span className="text-base font-black text-white">
-                        {lang === 'de' ? '📸 Kamera öffnen & Foto aufnehmen' : '📸 Fotoğraf Çek (Telefon Kamerası)'}
+                        {lang === 'de' ? 'Kamera öffnen & Foto aufnehmen' : 'Fotoğraf Çek (Telefon Kamerası)'}
                       </span>
                       <span className="text-xs text-purple-300/80 mt-1">
                         {lang === 'de' ? 'Öffnet direkt die Smartphone-Kamera' : 'Telefonunuzun kamerasını açıp kağıdı çekin'}
@@ -1497,7 +1501,7 @@ export default function CaseSimulator({ lang = 'tr', documents = [], selectedDoc
                     </label>
 
                     {/* 2. Galeriden / Dosyalardan Seç */}
-                    <label className="border-2 border-dashed border-slate-700 hover:border-slate-500 rounded-3xl p-6 sm:p-8 flex flex-col items-center justify-center text-center cursor-pointer bg-slate-950/60 hover:bg-slate-900/60 transition-all group shadow-lg">
+                    <label className="border-2 border-dashed border-slate-700 hover:border-slate-500 rounded-2xl p-6 sm:p-8 flex flex-col items-center justify-center text-center cursor-pointer bg-slate-950/60 hover:bg-slate-900/60 transition-all group shadow-lg">
                       <input
                         type="file"
                         accept="image/*"
@@ -1509,7 +1513,7 @@ export default function CaseSimulator({ lang = 'tr', documents = [], selectedDoc
                         <UploadCloud className="w-7 h-7" />
                       </div>
                       <span className="text-base font-black text-slate-200">
-                        {lang === 'de' ? '🖼️ Aus Galerie / Dateien wählen' : '🖼️ Galeriden / Dosyalardan Seç'}
+                        {lang === 'de' ? 'Aus Galerie / Dateien wählen' : 'Galeriden / Dosyalardan Seç'}
                       </span>
                       <span className="text-xs text-slate-400 mt-1">
                         {lang === 'de' ? '1 bis 4 Seiten gleichzeitig hochladen' : '1-4 Sayfa • Çoklu seçim yapabilirsiniz'}
@@ -1596,7 +1600,7 @@ export default function CaseSimulator({ lang = 'tr', documents = [], selectedDoc
                       return (
                         <div
                           key={q.id}
-                          className={`break-inside-avoid bg-slate-900/70 border rounded-3xl p-5 sm:p-6 transition-all space-y-2 ${
+                          className={`break-inside-avoid bg-slate-900/70 border rounded-2xl p-5 sm:p-6 transition-all space-y-2 ${
                             hasAnswer
                               ? 'border-teal-500/40 bg-slate-900/90'
                               : 'border-slate-800 hover:border-slate-700'
@@ -1643,7 +1647,7 @@ export default function CaseSimulator({ lang = 'tr', documents = [], selectedDoc
               )}
 
               {/* Gönder & Değerlendirme İste Butonu */}
-              <div className="p-6 bg-slate-900 border border-slate-800 rounded-3xl shadow-xl flex flex-col sm:flex-row items-center justify-between gap-4">
+              <div className="p-6 bg-slate-900 border border-slate-800 rounded-2xl shadow-xl flex flex-col sm:flex-row items-center justify-between gap-4">
                 <div>
                   <h4 className="font-bold text-sm text-slate-200">
                     {lang === 'de' ? 'Fallbearbeitung abschließen?' : 'Vaka Çözümünüzü Tamamladınız mı?'}
@@ -1690,11 +1694,11 @@ export default function CaseSimulator({ lang = 'tr', documents = [], selectedDoc
         <div className="space-y-6">
 
           {/* Puan ve Karne Özeti Kartı */}
-          <div className="bg-gradient-to-r from-teal-950/60 via-slate-900 to-blue-950/60 border-2 border-teal-500/50 rounded-3xl p-6 sm:p-8 shadow-2xl space-y-6">
+          <div className="bg-gradient-to-r from-teal-950/60 via-slate-900 to-blue-950/60 border-2 border-teal-500/50 rounded-2xl p-6 sm:p-8 shadow-2xl space-y-6">
             
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-800 pb-4">
               <div>
-                <span className="text-[11px] font-bold uppercase tracking-wider text-teal-400 px-3 py-1 rounded-full bg-teal-500/10 border border-teal-500/20">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-teal-400 px-3 py-1 rounded-full bg-teal-500/10 border border-teal-500/20 inline-block">
                   {lang === 'de' ? 'Prüfungsauswertung & Vergleich' : 'Sınav Değerlendirmesi & Karşılaştırmalı Rapor'}
                 </span>
                 <h2 className="text-xl sm:text-2xl font-black text-white mt-2">
@@ -1815,7 +1819,7 @@ export default function CaseSimulator({ lang = 'tr', documents = [], selectedDoc
                   ) : (
                     <>
                       <Download className="w-4 h-4 text-emerald-200" />
-                      <span>📥 4 Sayfalık PDF İndir</span>
+                      <span>4 Sayfalık PDF İndir</span>
                     </>
                   )}
                 </button>
@@ -1826,7 +1830,7 @@ export default function CaseSimulator({ lang = 'tr', documents = [], selectedDoc
                   className="no-print flex items-center space-x-1.5 px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 hover:border-teal-500 text-slate-300 hover:text-white text-xs font-bold shadow-md transition-all"
                 >
                   <Printer className="w-4 h-4 text-teal-300" />
-                  <span>{lang === 'de' ? 'Drucken / Vorschau' : '🖨️ Yazdır / Önizleme'}</span>
+                  <span>{lang === 'de' ? 'Drucken / Vorschau' : 'Yazdır / Önizleme'}</span>
                 </button>
 
                 <button
@@ -1871,7 +1875,7 @@ export default function CaseSimulator({ lang = 'tr', documents = [], selectedDoc
               return (
                 <div
                   key={idx}
-                  className="break-inside-avoid bg-slate-900/80 border border-slate-800 rounded-3xl p-5 sm:p-6 space-y-3"
+                  className="break-inside-avoid bg-slate-900/80 border border-slate-800 rounded-2xl p-5 sm:p-6 space-y-3"
                 >
                   {/* Soru Başlığı ve Puan */}
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800/80 pb-3">
@@ -1960,7 +1964,7 @@ export default function CaseSimulator({ lang = 'tr', documents = [], selectedDoc
          ========================================================================= */}
       {showHistoryModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md">
-          <div className="bg-slate-900 border border-slate-800 rounded-3xl max-w-2xl w-full max-h-[85vh] overflow-y-auto p-6 sm:p-8 space-y-6 shadow-2xl">
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl max-w-2xl w-full max-h-[85vh] overflow-y-auto p-6 sm:p-8 space-y-6 shadow-2xl">
             <div className="flex items-center justify-between border-b border-slate-800 pb-4">
               <div className="flex items-center space-x-3">
                 <div className="w-10 h-10 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-400">
@@ -2081,7 +2085,7 @@ export default function CaseSimulator({ lang = 'tr', documents = [], selectedDoc
          ========================================================================= */}
       {previewImage && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/90 backdrop-blur-md">
-          <div className="relative max-w-4xl max-h-[90vh] bg-slate-950 border border-slate-800 rounded-3xl overflow-hidden p-2">
+          <div className="relative max-w-4xl max-h-[90vh] bg-slate-950 border border-slate-800 rounded-2xl overflow-hidden p-2">
             <button
               type="button"
               onClick={() => setPreviewImage(null)}

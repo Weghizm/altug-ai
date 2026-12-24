@@ -1,15 +1,20 @@
 import React, { useState, useEffect } from 'react';
 import { apiFetch } from '../api';
+import { PROVIDERS, useAiSettings } from '../aiSettings';
+import AiSettingsPanel from './AiSettingsPanel';
+import AnamnesisSolver from './AnamnesisSolver';
+import CaseSimulator from './CaseSimulator';
 import {
-  Award, Calendar, CheckCircle2, XCircle, Clock, Stethoscope,
+  CheckCircle2, XCircle, Clock, Stethoscope,
   Activity, ShieldAlert, Sparkles, ChevronRight, RotateCcw,
-  Trash2, Eye, EyeOff, BookOpen, AlertTriangle, ClipboardCheck
+  Trash2, Eye, EyeOff, BookOpen, AlertTriangle, ClipboardCheck,
+  LayoutGrid, MessagesSquare, Settings2
 } from 'lucide-react';
 
-export default function KenntnispruefungHub({ lang = 'tr', documents = [], selectedDocId, providerKeys, onSettingsChanged }) {
+export default function KenntnispruefungHub({ lang = 'tr', documents = [], selectedDocId, currentUser, providerKeys, onSettingsChanged }) {
   const isDe = lang === 'de';
 
-  const [subMode, setSubMode] = useState('overview'); // 'overview' | 'oral' | 'practical'
+  const [subMode, setSubMode] = useState('overview'); // 'overview' | 'oral' | 'practical' | 'case' | 'anamnesis'
   const [curriculum, setCurriculum] = useState(null);
   const [progress, setProgress] = useState(null);
   const [attempts, setAttempts] = useState([]);
@@ -43,56 +48,34 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
   const [showModelInResult, setShowModelInResult] = useState(true);
   const [translating, setTranslating] = useState(false);
 
-  // V2 Çoklu Yapay Zeka Sağlayıcı Ayarları (NVIDIA NIM, Gemini, Groq, OpenRouter, OpenAI)
-  const PROVIDER_MODELS = {
-    nvidia: [
-      { id: 'meta/llama-3.3-70b-instruct', label: 'Meta Llama 3.3 70B Instruct (Önerilen)' },
-      { id: 'meta/llama-3.1-70b-instruct', label: 'Meta Llama 3.1 70B Instruct' },
-      { id: 'meta/llama-3.1-8b-instruct', label: 'Meta Llama 3.1 8B Instruct (Hızlı)' },
-      { id: 'nvidia/llama-3.1-nemotron-70b-instruct', label: 'NVIDIA Nemotron 70B Instruct' },
-      { id: 'qwen/qwen2.5-72b-instruct', label: 'Qwen 2.5 72B Instruct' },
-    ],
-    gemini: [
-      { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash (Önerilen)' },
-      { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash Lite (Yüksek Kota)' },
-      { id: 'gemini-3.6-flash', label: 'Gemini 3.6 Flash' },
-      { id: 'gemini-helium', label: 'Gemini Helium' },
-    ],
-    groq: [
-      { id: 'llama-3.3-70b-versatile', label: 'Llama 3.3 70B Versatile (Önerilen)' },
-      { id: 'llama-3.1-8b-instant', label: 'Llama 3.1 8B Instant (Ultra Hızlı)' },
-      { id: 'meta-llama/llama-4-scout-17b-16e-instruct', label: 'Llama 4 Scout 17B' },
-      { id: 'qwen/qwen3-32b', label: 'Qwen 3 32B' },
-    ],
-    openrouter: [
-      { id: 'meta-llama/llama-3.3-70b-instruct:free', label: 'Llama 3.3 70B (Free)' },
-      { id: 'google/gemini-2.5-flash', label: 'Gemini 2.5 Flash (OpenRouter)' },
-    ],
-    openai: [
-      { id: 'gpt-4o-mini', label: 'GPT-4o Mini' },
-      { id: 'gpt-4.1-mini', label: 'GPT-4.1 Mini' },
-    ],
+  const ai = useAiSettings({ user: currentUser, providerKeys, onSettingsChanged });
+  const [showAiPanel, setShowAiPanel] = useState(false);
+  const [opened, setOpened] = useState({});
+  const isExamSection = ['overview', 'oral', 'practical'].includes(subMode);
+
+  const sections = [
+    { id: 'overview', icon: LayoutGrid, label: isDe ? 'Übersicht' : 'Genel Bakış', short: isDe ? 'Start' : 'Genel' },
+    { id: 'oral', icon: MessagesSquare, label: isDe ? 'Mündliche Prüfung' : 'Sözlü Sınav', short: isDe ? 'Mündlich' : 'Sözlü' },
+    { id: 'practical', icon: Activity, label: isDe ? 'Praktische Prüfung' : 'Pratik Sınav', short: isDe ? 'Praktisch' : 'Pratik' },
+    { id: 'case', icon: ClipboardCheck, label: isDe ? '12-Fragen-Fall' : '12 Soruluk Vaka', short: isDe ? '12 Fragen' : '12 Soru' },
+    { id: 'anamnesis', icon: Stethoscope, label: isDe ? 'Anamnese lösen' : 'Anamnez Çöz', short: isDe ? 'Anamnese' : 'Anamnez' },
+  ];
+
+  const openSection = (id) => {
+    setSubMode(id);
+    setErrorMsg('');
+    setOpened((prev) => ({ ...prev, [id]: true }));
   };
 
-  const [v2Provider, setV2Provider] = useState(() => localStorage.getItem('altug_v2_provider') || 'gemini');
-  const [v2Model, setV2Model] = useState(() => {
-    const saved = localStorage.getItem('altug_v2_model') || 'gemini-3.5-flash-lite';
-    return ['gemini-3.8-pro', 'gemini-2.5-flash', 'gemini-2.5-pro'].includes(saved) ? 'gemini-3.5-flash-lite' : saved;
-  });
-  const [v2ApiKey, setV2ApiKey] = useState('');
-  const [savingKey, setSavingKey] = useState(false);
-  const [showAiPanel, setShowAiPanel] = useState(false);
-  const hasProviderKey = Boolean(providerKeys?.[v2Provider]);
+  // Anahtar yoksa isteği göndermeden ayar panelini açar.
+  const ensureKey = () => {
+    if (!ai.isMissing) return true;
+    setShowAiPanel(true);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    return false;
+  };
 
   const [errorMsg, setErrorMsg] = useState('');
-
-  const getSavedApiKey = () => {
-    try {
-      return v2ApiKey.trim() || undefined;
-    } catch {
-      return undefined;
-    }
-  };
 
   const safeJson = async (res) => {
     const text = await res.text();
@@ -103,60 +86,10 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
     }
   };
 
-  const buildAiPayload = () => {
-    const key = getSavedApiKey();
-    return { ...(key ? { api_key: key } : {}), provider: v2Provider, model_name: v2Model };
-  };
-  // Anahtar sunucudaki kullanıcı ayarlarına yazılır; tarayıcı deposunda tutulmaz.
-  const handleStoreKey = async (e) => {
-    e.preventDefault();
-    const key = v2ApiKey.trim();
-    if (!key) return;
-    setSavingKey(true);
-    setErrorMsg('');
-    try {
-      const res = await apiFetch('/api/settings', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ provider: v2Provider, provider_api_key: key }),
-      });
-      const data = await safeJson(res);
-      if (!res.ok) throw new Error(typeof data.detail === 'string' ? data.detail : `HTTP ${res.status}`);
-      await onSettingsChanged?.();
-      setV2ApiKey('');
-      setShowAiPanel(false);
-    } catch (err) {
-      setErrorMsg((isDe ? 'Schlüssel nicht gespeichert: ' : 'Anahtar kaydedilemedi: ') + err.message);
-    } finally {
-      setSavingKey(false);
-    }
-  };
-
-  const showRequestError = (res, data, fallback) => {
-    if (res.status === 503 && providerKeys && !hasProviderKey && !v2ApiKey.trim()) {
-      const name = v2Provider === 'nvidia' ? 'NVIDIA NIM' : v2Provider.toUpperCase();
-      setShowAiPanel(true);
-      setErrorMsg(isDe
-        ? `Kein API-Schlüssel für ${name} gespeichert. Bitte im Feld oben eintragen und speichern.`
-        : `${name} için kayıtlı API anahtarı yok. Yukarıdaki panele yapıştırıp Kaydet'e basın.`);
-      return;
-    }
-    setErrorMsg(data.detail || fallback);
-  };
-
-  const handleSaveV2Ai = (nextProvider, nextModel, nextKey) => {
-    setV2Provider(nextProvider);
-    setV2Model(nextModel);
-    setV2ApiKey(nextKey);
-    try {
-      localStorage.setItem('altug_v2_provider', nextProvider);
-      localStorage.setItem('altug_v2_model', nextModel);
-    } catch {}
-  };
-
   const handleExamLangChange = async (newLang) => {
     setExamLang(newLang);
     if (!oralCase && !pracScenario) return;
+    if (!ensureKey()) return;
 
     setTranslating(true);
     setErrorMsg('');
@@ -165,28 +98,28 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
         const res = await apiFetch('/api/kp/oral/translate', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ data: oralCase, target_language: newLang, ...buildAiPayload() }),
+          body: JSON.stringify({ data: oralCase, target_language: newLang, ...ai.payload }),
         });
         const d = await safeJson(res);
         if (d.success && d.case) {
           setOralCase(d.case);
           if (d.case.ai_error) setErrorMsg(`AI Çeviri Uyarısı: ${d.case.ai_error}`);
         } else {
-          showRequestError(res, d, 'Çeviri yapılamadı.');
+          setErrorMsg(d.detail || 'Çeviri yapılamadı.');
         }
       }
       if (pracScenario && pracScenario.language !== newLang) {
         const res = await apiFetch('/api/kp/practical/translate', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ data: pracScenario, target_language: newLang, ...buildAiPayload() }),
+          body: JSON.stringify({ data: pracScenario, target_language: newLang, ...ai.payload }),
         });
         const d = await safeJson(res);
         if (d.success && d.scenario) {
           setPracScenario(d.scenario);
           if (d.scenario.ai_error) setErrorMsg(`AI Çeviri Uyarısı: ${d.scenario.ai_error}`);
         } else {
-          showRequestError(res, d, 'Çeviri yapılamadı.');
+          setErrorMsg(d.detail || 'Çeviri yapılamadı.');
         }
       }
     } catch (err) {
@@ -243,6 +176,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
 
   // ---------------- ORAL HANDLERS ----------------
   const handleGenerateOral = async (kbOverride = null) => {
+    if (!ensureKey()) return;
     const targetKb = kbOverride || focusKb;
     if (kbOverride) setFocusKb(kbOverride);
     setSubMode('oral');
@@ -262,7 +196,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
           custom_topic: oralTopic,
           doc_ids: docIds,
           language: examLang,
-          ...buildAiPayload(),
+          ...ai.payload,
         }),
       });
       const data = await safeJson(res);
@@ -271,10 +205,9 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
         setOralStep('prep');
         if (data.case.ai_error) {
           setErrorMsg(`Gemini API Hatası (Demo moda geçildi): ${data.case.ai_error}`);
-          if (!hasProviderKey && !getSavedApiKey()) setShowAiPanel(true);
         }
       } else {
-        showRequestError(res, data, 'Sözlü vaka oluşturulamadı.');
+        setErrorMsg(data.detail || 'Sözlü vaka oluşturulamadı.');
       }
     } catch (err) {
       setErrorMsg('Sunucu hatası: ' + err.message);
@@ -284,7 +217,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
   };
 
   const handleEvaluateOral = async () => {
-    if (!oralCase) return;
+    if (!oralCase || !ensureKey()) return;
     setOralLoading(true);
     setErrorMsg('');
     try {
@@ -296,7 +229,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
           user_answers: oralAnswers,
           user_summary: oralSummary,
           language: examLang,
-          ...buildAiPayload(),
+          ...ai.payload,
         }),
       });
       const data = await safeJson(res);
@@ -305,7 +238,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
         setOralStep('result');
         fetchCurriculum();
       } else {
-        showRequestError(res, data, 'Değerlendirme yapılamadı.');
+        setErrorMsg(data.detail || 'Değerlendirme yapılamadı.');
       }
     } catch (err) {
       setErrorMsg('Sunucu hatası: ' + err.message);
@@ -316,6 +249,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
 
   // ---------------- PRACTICAL HANDLERS ----------------
   const handleGeneratePractical = async (domainOverride = null) => {
+    if (!ensureKey()) return;
     const targetDomain = domainOverride || pracDomain;
     if (domainOverride) setPracDomain(domainOverride);
     setSubMode('practical');
@@ -334,7 +268,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
           custom_topic: pracTopic,
           doc_ids: docIds,
           language: examLang,
-          ...buildAiPayload(),
+          ...ai.payload,
         }),
       });
       const data = await safeJson(res);
@@ -342,10 +276,9 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
         setPracScenario(data.scenario);
         if (data.scenario.ai_error) {
           setErrorMsg(`Gemini API Hatası (Demo moda geçildi): ${data.scenario.ai_error}`);
-          if (!hasProviderKey && !getSavedApiKey()) setShowAiPanel(true);
         }
       } else {
-        showRequestError(res, data, 'Pratik senaryo oluşturulamadı.');
+        setErrorMsg(data.detail || 'Pratik senaryo oluşturulamadı.');
       }
     } catch (err) {
       setErrorMsg('Sunucu hatası: ' + err.message);
@@ -355,7 +288,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
   };
 
   const handleEvaluatePractical = async () => {
-    if (!pracScenario) return;
+    if (!pracScenario || !ensureKey()) return;
     setPracLoading(true);
     setErrorMsg('');
     try {
@@ -366,7 +299,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
           scenario_data: pracScenario,
           user_actions: pracActions,
           language: examLang,
-          ...buildAiPayload(),
+          ...ai.payload,
         }),
       });
       const data = await safeJson(res);
@@ -374,7 +307,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
         setPracResult(data.evaluation);
         fetchCurriculum();
       } else {
-        showRequestError(res, data, 'Pratik değerlendirme yapılamadı.');
+        setErrorMsg(data.detail || 'Pratik değerlendirme yapılamadı.');
       }
     } catch (err) {
       setErrorMsg('Sunucu hatası: ' + err.message);
@@ -401,128 +334,63 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
 
   return (
     <div className="space-y-6 pb-16">
-      {/* ÜST BANNER: RP STUTTGART & SINAV TAKVİMİ */}
-      <div className="rounded-2xl bg-gradient-to-br from-slate-900 via-slate-900 to-teal-950/50 border border-teal-500/30 p-5 shadow-xl">
-        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-          <div className="space-y-1.5">
-            <div className="inline-flex items-center space-x-2 px-2.5 py-1 rounded-full bg-teal-500/15 border border-teal-500/30 text-teal-300 text-[11px] font-bold">
-              <Award className="w-3.5 h-3.5" />
-              <span>RP Stuttgart (Ref. 98) • ATA-OTA-APrV §§ 66, 68–69</span>
-            </div>
-            <h1 className="text-xl sm:text-2xl font-black text-slate-100">
-              {isDe
-                ? 'ATA Kenntnisprüfung – Prüfungstrainer'
-                : 'ATA Kenntnisprüfung – Denklik Sınavı Merkezi'}
+      {/* BAŞLIK VE BÖLÜM MENÜSÜ */}
+      <div className="no-print rounded-2xl bg-slate-900 border border-slate-800">
+        <div className="p-4 sm:p-5 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+          <div>
+            <h1 className="text-lg sm:text-xl font-black text-slate-100">
+              {isDe ? 'ATA Kenntnisprüfung' : 'ATA Denklik Sınavı'}
             </h1>
-            <p className="text-xs text-slate-400">
-              {isDe
-                ? 'Staatliche Anerkennungsprüfung • Bestehensgrenze: Note ≤ 4,0 (ausreichend) in beiden Teilen'
-                : 'Denklik Sınavı Yönetmeliği • Geçme Barajı: Sözlü ve Pratik bölümlerde en az 4,0 (ausreichend)'}
+            <p className="text-xs text-slate-400 mt-0.5">
+              {isDe ? 'RP Stuttgart • ATA-OTA-APrV §§ 66, 68–69' : 'Kenntnisprüfung • RP Stuttgart • ATA-OTA-APrV §§ 66, 68–69'}
             </p>
           </div>
 
-          <div className="grid grid-cols-2 gap-2.5 shrink-0">
-            <div className="rounded-xl bg-slate-950/80 border border-slate-800 px-3.5 py-2.5">
-              <div className="flex items-center space-x-1.5 text-[11px] text-indigo-400 font-semibold">
-                <Activity className="w-3.5 h-3.5" />
-                <span>{isDe ? 'Praktischer Teil' : 'Pratik Bölüm'}</span>
-              </div>
-              <div className="text-sm font-black text-slate-100 mt-0.5">
-                {isDe ? '2 von 4 Bereichen' : '4 Alandan 2 Durum'}
-              </div>
-              <div className="text-[11px] text-slate-400">
-                {isDe ? 'max. 120 Min. / Situation' : 'durum başına maks. 120 dk'}
-              </div>
-            </div>
-
-            <div className="rounded-xl bg-slate-950/80 border border-slate-800 px-3.5 py-2.5">
-              <div className="flex items-center space-x-1.5 text-[11px] text-teal-400 font-semibold">
-                <Clock className="w-3.5 h-3.5" />
-                <span>{isDe ? 'Mündlicher Teil' : 'Sözlü Bölüm'}</span>
-              </div>
-              <div className="text-sm font-black text-slate-100 mt-0.5">45–60 Min.</div>
-              <div className="text-[11px] text-slate-400">
-                {isDe ? '5 Kompetenzbereiche' : '5 Yetkinlik Alanı'}
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* ALT MOD SEÇİCİ */}
-        <div className="mt-4 pt-4 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap gap-2">
-            <button
-              onClick={() => setSubMode('overview')}
-              className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all ${
-                subMode === 'overview'
-                  ? 'bg-teal-500 text-slate-950 shadow-lg shadow-teal-500/20'
-                  : 'bg-slate-800/80 text-slate-300 hover:bg-slate-800'
-              }`}
-            >
-              {isDe ? '📋 Prüfungsstruktur & Übersicht' : '📋 Sınav Yapısı & İlerleme'}
-            </button>
-            <button
-              onClick={() => setSubMode('oral')}
-              className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all ${
-                subMode === 'oral'
-                  ? 'bg-blue-500 text-white shadow-lg shadow-blue-500/20'
-                  : 'bg-slate-800/80 text-slate-300 hover:bg-slate-800'
-              }`}
-            >
-              {isDe ? '🗣️ Mündliche Prüfung (45–60 Min.)' : '🗣️ Sözlü Sınav (Fallbeispiel)'}
-            </button>
-            <button
-              onClick={() => setSubMode('practical')}
-              className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all ${
-                subMode === 'practical'
-                  ? 'bg-indigo-500 text-white shadow-lg shadow-indigo-500/20'
-                  : 'bg-slate-800/80 text-slate-300 hover:bg-slate-800'
-              }`}
-            >
-              {isDe ? '🏥 Praktische Prüfung (2/4 Bereiche)' : '🏥 Pratik Sınav (4 Cerrahi Alan)'}
-            </button>
-          </div>
-
-          <div className="flex items-center space-x-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {isExamSection && (
+              <>
             {documents.length > 0 && (
-              <details className="relative">
-                <summary className="cursor-pointer rounded-xl border border-slate-700 px-3 py-2 text-xs">
-                  {isDe ? 'Lehrbücher' : 'Kitaplar'} ({docIds.length})
-                </summary>
-                <div className="absolute right-0 z-20 mt-2 max-h-72 w-72 overflow-auto rounded-xl border border-slate-700 bg-slate-950 p-3">
-                  <p className="mb-2 text-xs text-slate-400">{isDe ? 'Bis zu 5 Quellen wählen' : 'En fazla 5 kaynak seçin'}</p>
-                  {documents.map(d => (
-                    <label key={d.id} className="flex items-start gap-2 py-1 text-xs">
-                      <input type="checkbox" checked={docIds.includes(d.id)}
-                        disabled={!docIds.includes(d.id) && docIds.length >= 5}
-                        onChange={() => setDocIds(ids => ids.includes(d.id) ? ids.filter(id => id !== d.id) : [...ids, d.id])} />
-                      <span>{d.filename}</span>
-                    </label>
-                  ))}
-                  <button type="button" className="mt-2 text-xs text-blue-300" onClick={() => setDocIds([])}>
-                    {isDe ? 'Auswahl löschen' : 'Seçimi temizle'}
-                  </button>
-                </div>
-              </details>
+                  <details className="relative">
+                    <summary className="cursor-pointer rounded-xl border border-slate-700 px-3 py-2 text-xs">
+                      {isDe ? 'Lehrbücher' : 'Kitaplar'} ({docIds.length})
+                    </summary>
+                    <div className="absolute right-0 z-20 mt-2 max-h-72 w-72 overflow-auto rounded-xl border border-slate-700 bg-slate-950 p-3">
+                      <p className="mb-2 text-xs text-slate-400">{isDe ? 'Bis zu 5 Quellen wählen' : 'En fazla 5 kaynak seçin'}</p>
+                      {documents.map(d => (
+                        <label key={d.id} className="flex items-start gap-2 py-1 text-xs">
+                          <input type="checkbox" checked={docIds.includes(d.id)}
+                            disabled={!docIds.includes(d.id) && docIds.length >= 5}
+                            onChange={() => setDocIds(ids => ids.includes(d.id) ? ids.filter(id => id !== d.id) : [...ids, d.id])} />
+                          <span>{d.filename}</span>
+                        </label>
+                      ))}
+                      <button type="button" className="mt-2 text-xs text-blue-300" onClick={() => setDocIds([])}>
+                        {isDe ? 'Auswahl löschen' : 'Seçimi temizle'}
+                      </button>
+                    </div>
+                  </details>
+                )}
+                <select
+                  value={examLang}
+                  disabled={translating}
+                  aria-label={isDe ? 'Prüfungssprache' : 'Sınav dili'}
+                  onChange={(e) => handleExamLangChange(e.target.value)}
+                  className="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-200 font-semibold disabled:opacity-50"
+                >
+                  <option value="de">Deutsch</option>
+                  <option value="tr">Türkçe</option>
+                </select>
+              </>
             )}
-            <select
-              value={examLang}
-              disabled={translating}
-              onChange={(e) => handleExamLangChange(e.target.value)}
-              className="bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-1.5 text-xs text-slate-200 font-semibold disabled:opacity-50"
-            >
-              <option value="de">🇩🇪 Deutsch</option>
-              <option value="tr">🇹🇷 Türkçe</option>
-            </select>
             <button
-              onClick={() => setShowAiPanel((s) => !s)}
-              className={`px-2.5 py-1.5 rounded-xl text-xs font-bold border transition-all ${
-                hasProviderKey || v2ApiKey.trim()
-                  ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
-                  : 'bg-amber-500/15 border-amber-500/40 text-amber-300'
-              }`}
+              type="button"
+              onClick={() => setShowAiPanel((open) => !open)}
+              aria-expanded={showAiPanel}
+              className="inline-flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold border border-slate-700 bg-slate-950 hover:border-slate-500 text-slate-200"
             >
-              ⚡ {v2Provider === 'nvidia' ? 'NVIDIA NIM' : v2Provider.toUpperCase()}
+              <span className={`w-2 h-2 rounded-full ${ai.isMissing ? 'bg-amber-400' : 'bg-emerald-400'}`} />
+              {PROVIDERS[ai.provider].name}
+              <Settings2 className="w-3.5 h-3.5 text-slate-400" />
             </button>
             {translating && (
               <span className="text-[11px] font-bold text-teal-300 animate-pulse">
@@ -531,78 +399,51 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
             )}
           </div>
         </div>
+
+        <nav aria-label={isDe ? 'V2-Bereiche' : 'V2 bölümleri'} className="grid grid-cols-5 gap-1 p-1.5 border-t border-slate-800">
+          {sections.map(({ id, icon: Icon, label, short }) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => openSection(id)}
+              aria-current={subMode === id ? 'page' : undefined}
+              className={`min-w-0 flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 px-1 sm:px-3 py-2.5 rounded-xl font-semibold transition-colors ${
+                subMode === id ? 'bg-teal-600 text-white' : 'text-slate-400 hover:text-slate-100 hover:bg-slate-800'
+              }`}
+            >
+              <Icon className="w-4 h-4 shrink-0" />
+              <span className="lg:hidden text-[11px] sm:text-xs">{short}</span>
+              <span className="hidden lg:inline text-xs">{label}</span>
+            </button>
+          ))}
+        </nav>
       </div>
 
-      {showAiPanel && (
-        <div className="rounded-2xl bg-slate-900/95 border border-emerald-500/30 p-4 space-y-3 shadow-lg">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h3 className="text-xs font-bold text-emerald-300">
-                ⚡ V2 Çoklu Yapay Zeka Motoru (NVIDIA NIM / Groq / OpenAI / Gemini)
-              </h3>
-              <p className="text-[11px] text-slate-400">
-                NVIDIA NIM için <span className="text-emerald-300">build.nvidia.com</span> üzerinden aldığın <code className="text-slate-200">nvapi-...</code> anahtarını yapıştırıp istediğin modeli seçebilirsin.
-              </p>
-            </div>
-            <button
-              onClick={() => setShowAiPanel(false)}
-              className="text-xs text-slate-400 hover:text-white px-2 py-1 rounded-lg bg-slate-800"
-            >
-              Kapat
-            </button>
-          </div>
+      {showAiPanel && <AiSettingsPanel ai={ai} lang={lang} onClose={() => setShowAiPanel(false)} />}
 
-          <form onSubmit={handleStoreKey} className="grid grid-cols-1 md:grid-cols-4 gap-2.5">
-            <select
-              value={v2Provider}
-              onChange={(e) => {
-                const p = e.target.value;
-                const firstModel = PROVIDER_MODELS[p]?.[0]?.id || '';
-                handleSaveV2Ai(p, firstModel, '');
-              }}
-              className="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-100 font-semibold"
-            >
-              <option value="nvidia">🟢 NVIDIA NIM (build.nvidia.com)</option>
-              <option value="groq">🟠 Groq (gsk_...)</option>
-              <option value="openrouter">🟣 OpenRouter (sk-or-...)</option>
-              <option value="openai">⚪ OpenAI (sk-...)</option>
-              <option value="gemini">🔵 Google Gemini</option>
-            </select>
+      {ai.isMissing && !showAiPanel && (
+        <div className="no-print rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs text-amber-200">
+          <span>
+            {isDe
+              ? `Für ${PROVIDERS[ai.provider].name} ist noch kein API-Schlüssel gespeichert.`
+              : `${PROVIDERS[ai.provider].name} için henüz API anahtarı eklenmedi.`}
+          </span>
+          <button type="button" onClick={() => setShowAiPanel(true)}
+            className="px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 font-bold">
+            {isDe ? 'Schlüssel hinzufügen' : 'Anahtar ekle'}
+          </button>
+        </div>
+      )}
 
-            <select
-              value={v2Model}
-              onChange={(e) => handleSaveV2Ai(v2Provider, e.target.value, v2ApiKey)}
-              className="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-100"
-            >
-              {(PROVIDER_MODELS[v2Provider] || []).map((m) => (
-                <option key={m.id} value={m.id}>{m.label}</option>
-              ))}
-            </select>
-
-            <input
-              type="password"
-              value={v2ApiKey}
-              onChange={(e) => handleSaveV2Ai(v2Provider, v2Model, e.target.value)}
-              autoComplete="off"
-              placeholder={
-                hasProviderKey
-                  ? (isDe ? '✓ Schlüssel gespeichert (zum Ändern eingeben)' : '✓ Anahtar kayıtlı (değiştirmek için yapıştır)')
-                  : v2Provider === 'nvidia'
-                  ? 'nvapi-... anahtarını yapıştır'
-                  : v2Provider === 'groq'
-                    ? 'gsk_... anahtarını yapıştır'
-                    : 'API anahtarını yapıştır'
-              }
-              className="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-emerald-500"
-            />
-            <button
-              type="submit"
-              disabled={savingKey || !v2ApiKey.trim()}
-              className="rounded-xl bg-emerald-600 hover:bg-emerald-500 px-3 py-2 text-xs font-bold text-white disabled:opacity-40"
-            >
-              {savingKey ? (isDe ? 'Speichert...' : 'Kaydediliyor...') : (isDe ? 'Schlüssel speichern' : 'Anahtarı Kaydet')}
-            </button>
-          </form>
+      {/* Açılan bölüm gizlense de bağlı kalır; yarım kalan sınav kaybolmaz. */}
+      {opened.case && (
+        <div className={subMode === 'case' ? '' : 'hidden'}>
+          <CaseSimulator lang={lang} documents={documents} selectedDocId={selectedDocId} aiPayload={ai.payload} ensureKey={ensureKey} />
+        </div>
+      )}
+      {opened.anamnesis && (
+        <div className={subMode === 'anamnesis' ? '' : 'hidden'}>
+          <AnamnesisSolver lang={lang} selectedDocId={selectedDocId} aiPayload={ai.payload} ensureKey={ensureKey} />
         </div>
       )}
 
@@ -653,10 +494,10 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
                     {isDe ? 'Prüfungsformat (ATA-OTA-APrV)' : 'Sınav Formatı (ATA-OTA-APrV)'}
                   </div>
                   <div className="text-sm font-bold text-teal-300 mt-1.5">
-                    {isDe ? 'Kein schriftlicher Teil' : 'Yazılı Sınav Yok'}
+                    {isDe ? 'Mündlich 45–60 Min. + Praktisch' : 'Sözlü 45–60 dk + Pratik'}
                   </div>
                   <div className="text-[11px] text-slate-500 mt-0.5">
-                    {isDe ? 'Mündlich (Fallbeispiel) + Praktisch' : 'Sözlü (Fallbeispiel) + Pratik'}
+                    {isDe ? '2 von 4 Bereichen, je max. 120 Min. • Bestanden bis Note 4,0' : '4 alandan 2 durum, her biri en çok 120 dk • Geçme notu en az 4,0'}
                   </div>
                 </div>
               </div>
@@ -854,7 +695,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
                 <select
                   value={focusKb}
                   onChange={(e) => setFocusKb(e.target.value)}
-                  className="bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-slate-100"
+                  className="max-w-full min-w-0 bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-slate-100"
                 >
                   <option value="ALL">{isDe ? 'Alle 5 Kompetenzbereiche (Standard)' : '5 Alanın Tamamı (Standart)'}</option>
                   {kbs.map((kb) => (
@@ -876,7 +717,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
                     ? (isDe ? 'Fallbeispiel wird erstellt...' : 'Vaka Hazırlanıyor...')
                     : oralTopic.trim()
                       ? (isDe ? 'Gewählten Fall generieren' : 'Seçili Vakayı Üret')
-                      : (isDe ? '🎲 Zufälliges Fallbeispiel' : '🎲 Rastgele Vaka Üret')}
+                      : (isDe ? 'Zufälliges Fallbeispiel' : 'Rastgele Vaka Üret')}
                 </span>
               </button>
             </div>
@@ -898,7 +739,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
                   onClick={() => setOralTopic('')}
                   className="px-2.5 py-1.5 rounded-xl bg-slate-800 text-[11px] text-slate-300 hover:text-white"
                 >
-                  🎲 {isDe ? 'Zufällig' : 'Rastgele'}
+                  {isDe ? 'Zufällig' : 'Rastgele'}
                 </button>
               )}
             </div>
@@ -953,7 +794,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
                     }`}>
                       {oralCase.is_mock
                         ? (isDe ? '📋 Demo-Modus (API-Key in Einstellungen)' : '📋 Demo Modu (Ayarlar’dan API Key Girin)')
-                        : `⚡ ${(oralCase.provider || v2Provider || 'AI').toUpperCase()}`}
+                        : `⚡ ${(oralCase.provider || ai.provider).toUpperCase()}`}
                     </span>
                     {oralStep === 'prep' && (
                       <div className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-300 text-xs font-bold">
@@ -1189,11 +1030,11 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
           {/* Üst Kontrol */}
           <div className="rounded-2xl bg-slate-900/90 border border-slate-800 p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="min-w-0 max-w-full flex flex-wrap items-center gap-2">
                 <select
                   value={pracDomain}
                   onChange={(e) => setPracDomain(e.target.value)}
-                  className="bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-slate-100"
+                  className="max-w-full min-w-0 bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-slate-100"
                 >
                   {domains.map((d) => (
                     <option key={d.id} value={d.id}>
@@ -1205,7 +1046,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
                 <select
                   value={pracUrgency}
                   onChange={(e) => setPracUrgency(e.target.value)}
-                  className="bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-slate-100"
+                  className="max-w-full min-w-0 bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-slate-100"
                 >
                   <option value="elective">{isDe ? 'Elektiv (Planmäßig)' : 'Elektif (Planlı)'}</option>
                   <option value="emergency">{isDe ? 'Notfall / Eilig (RSI)' : 'Acil / İvedilikli (RSI)'}</option>
@@ -1274,7 +1115,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
                     }`}>
                       {pracScenario.is_mock
                         ? (isDe ? '📋 Demo-Modus' : '📋 Demo Modu')
-                        : `⚡ ${(pracScenario.provider || v2Provider || 'AI').toUpperCase()}`}
+                        : `⚡ ${(pracScenario.provider || ai.provider).toUpperCase()}`}
                     </span>
                     <span className="px-2.5 py-1 rounded-lg bg-slate-800 text-xs font-bold text-slate-300">
                       {pracScenario.urgency === 'emergency' ? '🚨 NOTFALL' : '📅 ELEKTIV'}

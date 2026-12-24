@@ -1,0 +1,207 @@
+"""Tüm sağlayıcılar için ortak AI istemcisi: JSON üretimi, fotoğraf desteği ve anahtar testi."""
+import asyncio
+from typing import Any, Dict, List, Optional
+
+import httpx
+
+from kp_simulator import _detect_provider, _discover_openai_models, _extract_json
+
+GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+CHAT_URLS = {
+    "nvidia": "https://integrate.api.nvidia.com/v1/chat/completions",
+    "groq": "https://api.groq.com/openai/v1/chat/completions",
+    "openrouter": "https://openrouter.ai/api/v1/chat/completions",
+    "openai": "https://api.openai.com/v1/chat/completions",
+}
+DEFAULT_MODELS = {
+    "gemini": ["gemini-3.5-flash-lite"],
+    "nvidia": ["meta/llama-3.3-70b-instruct"],
+    "groq": ["llama-3.3-70b-versatile"],
+    "openrouter": ["meta-llama/llama-3.3-70b-instruct:free"],
+    "openai": ["gpt-4o-mini"],
+}
+# Fotoğraf okuyabilen modeller. Metin modeline fotoğraf göndermek hata verir.
+VISION_MODELS = {
+    "nvidia": ["meta/llama-3.2-90b-vision-instruct"],
+    "groq": ["meta-llama/llama-4-scout-17b-16e-instruct"],
+    "openrouter": ["google/gemini-2.5-flash"],
+    "openai": ["gpt-4o-mini", "gpt-4.1-mini"],
+}
+RETRY_WAIT = 6.0
+
+MESSAGES = {
+    "invalid_key": "API anahtarı geçersiz veya yetkisiz. V2'deki yapay zeka ayarlarından anahtarınızı kontrol edin.",
+    "quota": "Sağlayıcının kullanım kotası doldu. Biraz bekleyin veya başka bir model ya da sağlayıcı seçin.",
+    "too_large": "Bu işlem seçili model için fazla uzun. Daha büyük bir model veya Gemini seçin.",
+    "model": "Seçili model bu işlemi desteklemiyor. Başka bir model seçin.",
+    "vision": "Seçili sağlayıcı fotoğrafı okuyamadı. Fotoğraflar için Gemini seçin.",
+    "network": "Yapay zeka sağlayıcısına ulaşılamadı. Biraz sonra tekrar deneyin.",
+    "bad_output": "Model geçerli bir yanıt üretemedi. Tekrar deneyin veya başka bir model seçin.",
+}
+
+
+class AiError(Exception):
+    """Kullanıcıya gösterilebilir hata. Sağlayıcının ham yanıtını veya anahtarı içermez."""
+
+    def __init__(self, code: str):
+        self.code = code
+        super().__init__(MESSAGES[code])
+
+    @property
+    def status_code(self) -> int:
+        # 401 kullanılmaz: arayüz onu oturum sonu sayar.
+        return 429 if self.code == "quota" else 502
+
+
+def is_gemini(api_key: str, provider: Optional[str] = None) -> bool:
+    return _detect_provider(api_key, provider) == "gemini"
+
+
+def image_parts(images: Optional[List[Dict[str, str]]]) -> List[Dict[str, str]]:
+    """Arayüzden gelen görselleri {mime, data} biçimine getirir."""
+    result = []
+    for img in images or []:
+        raw = img.get("base64") or img.get("data")
+        if raw:
+            result.append({
+                "mime": img.get("mime_type") or img.get("mimeType") or "image/jpeg",
+                "data": raw.split(",", 1)[1] if "," in raw else raw,
+            })
+    return result
+
+
+def _classify(status: int, body: str) -> str:
+    text = body.lower()
+    if status in (401, 403) or "api_key_invalid" in text or "api key not valid" in text or "invalid api key" in text:
+        return "invalid_key"
+    if status == 413 or "context_length" in text or "too large" in text:
+        return "too_large"
+    if status in (402, 429):
+        return "quota"
+    if status in (400, 404, 422):
+        return "model"
+    return "network"
+
+
+def _gemini_request(prompt, images, temperature):
+    parts: List[Dict[str, Any]] = [{"text": prompt}]
+    parts += [{"inline_data": {"mime_type": i["mime"], "data": i["data"]}} for i in images]
+    return {"contents": [{"parts": parts}],
+            "generationConfig": {"temperature": temperature, "responseMimeType": "application/json"}}
+
+
+def _chat_request(model, prompt, images, temperature):
+    content: Any = prompt
+    if images:
+        content = [{"type": "text", "text": prompt}] + [
+            {"type": "image_url", "image_url": {"url": f"data:{i['mime']};base64,{i['data']}"}} for i in images]
+    return {
+        "model": model,
+        "messages": [
+            {"role": "system", "content": "Antworte ausschließlich mit gültigem JSON ohne Markdown."},
+            {"role": "user", "content": content},
+        ],
+        "temperature": temperature,
+        "max_tokens": 8000,
+    }
+
+
+def _read_text(provider: str, data: Dict[str, Any]) -> str:
+    if provider == "gemini":
+        candidate = (data.get("candidates") or [{}])[0]
+        text = "".join(p.get("text", "") for p in (candidate.get("content") or {}).get("parts", []))
+        cut = candidate.get("finishReason") == "MAX_TOKENS"
+    else:
+        choice = (data.get("choices") or [{}])[0]
+        text = (choice.get("message") or {}).get("content") or ""
+        cut = choice.get("finish_reason") == "length"
+    if cut:
+        raise AiError("too_large")
+    return text
+
+
+async def _candidate_models(provider: str, api_key: str, model_name: str, has_images: bool) -> List[str]:
+    chosen = (model_name or "").replace("models/", "").strip()
+    if provider != "gemini" and chosen.startswith("gemini-"):
+        chosen = ""
+    if has_images and provider != "gemini":
+        vision = VISION_MODELS[provider]
+        return ([chosen] if chosen in vision else []) + [m for m in vision if m != chosen]
+    models = [chosen, *DEFAULT_MODELS[provider]]
+    if provider in ("nvidia", "groq"):
+        models += (await _discover_openai_models(CHAT_URLS[provider], api_key))[:2]
+    return list(dict.fromkeys(m for m in models if m))
+
+
+async def call_ai_json(
+    prompt: str,
+    api_key: str,
+    model_name: str = "",
+    provider: Optional[str] = None,
+    images: Optional[List[Dict[str, str]]] = None,
+    temperature: float = 0.2,
+    timeout: float = 120.0,
+) -> Dict[str, Any]:
+    """Seçili sağlayıcıdan JSON alır. Model hata verirse yedek modele geçer; başarısızlıkta AiError yükseltir."""
+    active = _detect_provider(api_key, provider)
+    pictures = image_parts(images)
+    models = await _candidate_models(active, api_key, model_name, bool(pictures))
+    codes: List[str] = []
+    async with httpx.AsyncClient(timeout=timeout) as client:
+        for attempt in range(2):
+            transient = False
+            for model in models:
+                if active == "gemini":
+                    url = GEMINI_URL.format(model=model)
+                    headers = {"x-goog-api-key": api_key.strip()}
+                    payload = _gemini_request(prompt, pictures, temperature)
+                else:
+                    url = CHAT_URLS[active]
+                    headers = {"Authorization": f"Bearer {api_key.strip()}"}
+                    payload = _chat_request(model, prompt, pictures, temperature)
+                try:
+                    response = await client.post(url, headers=headers, json=payload)
+                    if response.status_code == 200:
+                        result = _extract_json(_read_text(active, response.json()))
+                        if isinstance(result, dict):
+                            return result
+                        codes.append("bad_output")
+                        continue
+                    code = _classify(response.status_code, response.text)
+                    transient = transient or response.status_code in (429, 503)
+                except AiError as exc:
+                    code = exc.code
+                except httpx.HTTPError as exc:
+                    raise AiError("network") from exc  # Zaman aşımını her modelde tekrar bekletme.
+                except (ValueError, KeyError, TypeError, AttributeError):
+                    code = "bad_output"
+                if code == "invalid_key":
+                    raise AiError(code)
+                codes.append(code)
+            # Yalnızca geçici hatalarda bir kez daha dene.
+            if attempt == 0 and transient:
+                await asyncio.sleep(RETRY_WAIT)
+            else:
+                break
+    # Yedek modelin hatası asıl nedeni (kota) gizlemesin.
+    code = "quota" if "quota" in codes else codes[0]
+    raise AiError("vision" if pictures and active != "gemini" and code == "model" else code)
+
+
+async def check_key(api_key: str, provider: str, model_name: str = "") -> str:
+    """Anahtarı çok küçük gerçek bir istekle dener. 'ok' veya MESSAGES içindeki bir kod döner."""
+    model = (model_name or "").replace("models/", "").strip() or DEFAULT_MODELS[provider][0]
+    if provider == "gemini":
+        url = GEMINI_URL.format(model=model)
+        headers = {"x-goog-api-key": api_key.strip()}
+        payload: Dict[str, Any] = {"contents": [{"parts": [{"text": "OK"}]}], "generationConfig": {"maxOutputTokens": 16}}
+    else:
+        url = CHAT_URLS[provider]
+        headers = {"Authorization": f"Bearer {api_key.strip()}"}
+        payload = {"model": model, "messages": [{"role": "user", "content": "OK"}], "max_tokens": 16}
+    try:
+        async with httpx.AsyncClient(timeout=25.0) as client:
+            response = await client.post(url, headers=headers, json=payload)
+    except httpx.HTTPError:
+        return "network"
+    return "ok" if response.status_code == 200 else _classify(response.status_code, response.text)

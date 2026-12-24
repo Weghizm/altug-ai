@@ -34,6 +34,7 @@ from quiz_generator import generate_quiz_prompt, call_gemini_api, generate_mock_
 from chat_assistant import prepare_chat_context, call_gemini_chat, generate_mock_chat_response
 from anamnesis_solver import solve_anamnesis_case, translate_anamnesis_analysis
 from case_simulator import generate_12_question_case, evaluate_user_case_answers, translate_case_exam
+from ai_client import AiError, check_key
 from case_variety import generate_varied, is_generic_topic
 from kp_curriculum import get_curriculum_payload
 from kp_simulator import (
@@ -44,6 +45,10 @@ from kp_simulator import (
 
 app = FastAPI(title="Sınav Asistanı - PDF Test & Chat & Anamnesis API", version="1.0.0")
 
+
+@app.exception_handler(AiError)
+async def ai_error_handler(request, exc):
+    return JSONResponse(status_code=exc.status_code, content={"detail": str(exc), "code": exc.code})
 
 @app.exception_handler(EvaluationUnavailable)
 async def evaluation_unavailable_handler(request, exc):
@@ -64,7 +69,19 @@ UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
 # ----------------- MODELLER -----------------
 
-class GenerateCaseExamRequest(BaseModel):
+AI_PROVIDERS = ("gemini", "nvidia", "groq", "openrouter", "openai")
+AiProvider = Literal["gemini", "nvidia", "groq", "openrouter", "openai"]
+
+class AiOptions(BaseModel):
+    """V2'de seçilen sağlayıcı, model ve isteğe bağlı anahtar."""
+    api_key: Optional[str] = Field(default=None, max_length=512)
+    provider: Optional[AiProvider] = None
+    model_name: Optional[str] = Field(default=None, max_length=120, pattern=r"^[A-Za-z0-9._:/-]*$")
+
+class TestKeyRequest(AiOptions):
+    provider: AiProvider
+
+class GenerateCaseExamRequest(AiOptions):
     topic: Optional[str] = "Klinik Acil Vaka"
     doc_id: Optional[str] = None
     doc_ids: Optional[List[str]] = None
@@ -75,21 +92,21 @@ class GenerateCaseExamRequest(BaseModel):
     language: Optional[str] = "tr" # "tr" | "de"
     urgency_type: Optional[str] = "auto" # "elective" | "emergency" | "auto"
 
-class EvaluateCaseExamRequest(BaseModel):
+class EvaluateCaseExamRequest(AiOptions):
     case_data: dict
     user_answers: Optional[dict] = None # { "1": "cevabim...", "2": "..." }
     images: Optional[List[dict]] = None # [{"base64": "...", "mime_type": "image/png"}]
     language: Optional[str] = "tr"
 
-class TranslateAnalysisRequest(BaseModel):
+class TranslateAnalysisRequest(AiOptions):
     analysis: dict
     target_language: str # "de" | "tr"
 
-class TranslateCaseRequest(BaseModel):
+class TranslateCaseRequest(AiOptions):
     case_data: dict
     target_language: Optional[str] = "tr" # "de" | "tr"
 
-class AnamnesisSolveRequest(BaseModel):
+class AnamnesisSolveRequest(AiOptions):
     anamnesis_text: Optional[str] = ""
     image_base64: Optional[str] = None
     image_mime_type: Optional[str] = "image/jpeg"
@@ -128,11 +145,9 @@ class AuthRequest(BaseModel):
     invite_code: Optional[str] = Field(default=None, max_length=256)
     bootstrap_token: Optional[str] = Field(default=None, max_length=256)
 
-AI_PROVIDERS = ("gemini", "nvidia", "groq", "openrouter", "openai")
-
 class SettingsRequest(BaseModel):
     gemini_api_key: Optional[str] = None
-    provider: Optional[Literal["gemini", "nvidia", "groq", "openrouter", "openai"]] = None
+    provider: Optional[AiProvider] = None
     provider_api_key: Optional[str] = Field(default=None, max_length=512)
     model_name: Optional[str] = None
     default_difficulty: Optional[str] = None
@@ -657,6 +672,24 @@ def save_app_settings(req: SettingsRequest, current_user: dict = Depends(get_cur
         
     return {"success": True, "message": "Ayarlar başarıyla kaydedildi."}
 
+@app.delete("/api/settings/provider-key/{provider}")
+def delete_provider_key(provider: AiProvider, current_user: dict = Depends(get_current_user)):
+    """Kullanıcının kayıtlı sağlayıcı anahtarını siler."""
+    set_user_setting(current_user["id"], f"{provider}_api_key", "")
+    return {"success": True}
+
+@app.post("/api/settings/test-key")
+async def test_provider_key(req: TestKeyRequest, request: Request, current_user: dict = Depends(get_current_user)):
+    """Anahtarı kaydetmeden, küçük bir gerçek istekle dener."""
+    ip = request.client.host if request.client else "local"
+    check_auth_rate_limit("key-test-user", current_user["id"], 20, 600)
+    check_auth_rate_limit("key-test-ip", ip, 100, 600)
+    api_key = get_provider_api_key(req.api_key, req.provider, current_user["id"])
+    if len(api_key) <= 10:
+        return {"ok": False, "code": "missing"}
+    code = await check_key(api_key, req.provider, req.model_name or "")
+    return {"ok": code == "ok", "code": code}
+
 @app.get("/api/export-pdf/{quiz_id}")
 def export_quiz_pdf(quiz_id: str, include_answers: bool = Query(True), current_user: dict = Depends(get_current_user)):
     """
@@ -877,8 +910,8 @@ async def solve_anamnesis_endpoint(req: AnamnesisSolveRequest, current_user: dic
     Anamnez fotoğrafını veya metnini TR/DE dillerinde çözer ve gerekçelendirir.
     """
     user_id = current_user["id"]
-    api_key = get_effective_api_key(user_id=user_id)
-    model_name = get_effective_model_name(user_id=user_id)
+    api_key = get_provider_api_key(req.api_key, req.provider, user_id)
+    model_name = req.model_name or get_effective_model_name(user_id=user_id)
     language = req.language or "tr"
     
     extra_context = ""
@@ -900,13 +933,16 @@ async def solve_anamnesis_endpoint(req: AnamnesisSolveRequest, current_user: dic
                 images=req.images,
                 language=language,
                 api_key=api_key.strip(),
-                model_name=model_name
+                model_name=model_name,
+                provider=req.provider,
             )
             return {"success": True, "analysis": result, "is_mock": False}
+        except AiError:
+            raise
         except Exception as e:
             raise HTTPException(status_code=500, detail=f"Anamnez çözümü sırasında hata oluştu: Provider request failed.")
     else:
-        raise HTTPException(status_code=503, detail="AI API anahtarı tanımlı değil. Ayarlardan anahtarınızı ekleyin.")
+        raise HTTPException(status_code=503, detail="AI API anahtarı tanımlı değil. V2'deki yapay zeka ayarlarından anahtarınızı ekleyin.")
 
 @app.post("/api/translate-analysis")
 async def translate_analysis_endpoint(req: TranslateAnalysisRequest, current_user: dict = Depends(get_current_user)):
@@ -914,21 +950,24 @@ async def translate_analysis_endpoint(req: TranslateAnalysisRequest, current_use
     Mevcut vaka raporunu tek tıkla diğer dile (Almanca <-> Türkçe) çevirir.
     """
     user_id = current_user["id"]
-    api_key = get_effective_api_key(user_id=user_id)
-    model_name = get_effective_model_name(user_id=user_id)
+    api_key = get_provider_api_key(req.api_key, req.provider, user_id)
+    model_name = req.model_name or get_effective_model_name(user_id=user_id)
     if api_key and len(api_key.strip()) > 10:
         try:
             translated = await translate_anamnesis_analysis(
                 analysis_data=req.analysis,
                 target_language=req.target_language,
                 api_key=api_key.strip(),
-                model_name=model_name
+                model_name=model_name,
+                provider=req.provider,
             )
             return {"success": True, "analysis": translated}
+        except AiError:
+            raise
         except Exception as e:
             raise HTTPException(status_code=500, detail=f"Çeviri hatası: Provider request failed.")
     else:
-        raise HTTPException(status_code=503, detail="AI API anahtarı tanımlı değil. Ayarlardan anahtarınızı ekleyin.")
+        raise HTTPException(status_code=503, detail="AI API anahtarı tanımlı değil. V2'deki yapay zeka ayarlarından anahtarınızı ekleyin.")
 
 # ----------------- 12 SORULUK VAKA OLUŞTURUCU & SINAV SİMÜLATÖRÜ -----------------
 
@@ -938,8 +977,8 @@ async def generate_case_exam_endpoint(req: GenerateCaseExamRequest, current_user
     Yüklü PDF'lerden veya Web/Tıp Literatüründen 12 soruluk klinik vaka senaryosu üretir.
     """
     user_id = current_user["id"]
-    api_key = get_effective_api_key(user_id=user_id)
-    model_name = get_effective_model_name(user_id=user_id)
+    api_key = get_provider_api_key(req.api_key, req.provider, user_id)
+    model_name = req.model_name or get_effective_model_name(user_id=user_id)
     language = req.language or "tr"
     topic = req.topic or "Klinik Acil Vaka"
     source_type = req.source_type or "pdf"
@@ -983,6 +1022,7 @@ async def generate_case_exam_endpoint(req: GenerateCaseExamRequest, current_user
                     urgency_type=plan.get("urgency") or "auto",
                     api_key=api_key.strip(),
                     model_name=model_name,
+                    provider=req.provider,
                     variety_instruction=instruction,
                 )
 
@@ -994,14 +1034,18 @@ async def generate_case_exam_endpoint(req: GenerateCaseExamRequest, current_user
                 user_id, "case12", call, extract, topic=topic, urgency=req.urgency_type or "auto")
             case_data["source_refs"] = refs
             payload = {"success": True, "case": case_data, "is_mock": False}
-            if similar:
+            if not case_data.get("turkish") or not case_data["turkish"].get("questions"):
+                payload["warning"] = "Türkçe bölüm hazırlanamadı. Çeviri butonuyla yeniden deneyebilirsiniz."
+            elif similar:
                 payload["warning"] = "Bu vaka öncekilere benziyor olabilir. Farklı bir konu veya kitap seçerek yeniden üretebilirsiniz."
             return payload
         except HTTPException:
             raise
+        except AiError:
+            raise
         except Exception as exc:
             raise HTTPException(status_code=502, detail="AI sağlayıcısı yanıt veremedi. Kota ve model ayarlarını kontrol edip tekrar deneyin.") from exc
-    raise HTTPException(status_code=503, detail="AI API anahtarı tanımlı değil. Ayarlardan anahtarınızı ekleyin.")
+    raise HTTPException(status_code=503, detail="AI API anahtarı tanımlı değil. V2'deki yapay zeka ayarlarından anahtarınızı ekleyin.")
 
 
 @app.post("/api/translate-case")
@@ -1010,8 +1054,8 @@ async def translate_case_endpoint(req: TranslateCaseRequest, current_user: dict 
     12 soruluk klinik vaka sınavını ve kitapçığını diğer dile (Almanca <-> Türkçe) çevirir ve senkronize eder.
     """
     user_id = current_user["id"]
-    api_key = get_effective_api_key(user_id=user_id)
-    model_name = get_effective_model_name(user_id=user_id)
+    api_key = get_provider_api_key(req.api_key, req.provider, user_id)
+    model_name = req.model_name or get_effective_model_name(user_id=user_id)
     target_lang = req.target_language or "tr"
     
     if api_key and len(api_key.strip()) > 10:
@@ -1020,13 +1064,16 @@ async def translate_case_endpoint(req: TranslateCaseRequest, current_user: dict 
                 case_data=req.case_data,
                 target_language=target_lang,
                 api_key=api_key.strip(),
-                model_name=model_name
+                model_name=model_name,
+                provider=req.provider,
             )
             return {"success": True, "case": translated_case, "is_mock": False}
+        except AiError:
+            raise
         except Exception as e:
             raise HTTPException(status_code=500, detail=f"Vaka çeviri hatası: Provider request failed.")
     else:
-        raise HTTPException(status_code=503, detail="AI API anahtarı tanımlı değil. Ayarlardan anahtarınızı ekleyin.")
+        raise HTTPException(status_code=503, detail="AI API anahtarı tanımlı değil. V2'deki yapay zeka ayarlarından anahtarınızı ekleyin.")
 
 @app.post("/api/evaluate-case-exam")
 async def evaluate_case_exam_endpoint(req: EvaluateCaseExamRequest, current_user: dict = Depends(get_current_user)):
@@ -1035,8 +1082,8 @@ async def evaluate_case_exam_endpoint(req: EvaluateCaseExamRequest, current_user
     Alman DGAI/ATA standartlarında puanlar, geçmiş vaka performansıyla kıyaslayarak sık tekrarlanan hataları ve gelişimi raporlar.
     """
     user_id = current_user["id"]
-    api_key = get_effective_api_key(user_id=user_id)
-    model_name = get_effective_model_name(user_id=user_id)
+    api_key = get_provider_api_key(req.api_key, req.provider, user_id)
+    model_name = req.model_name or get_effective_model_name(user_id=user_id)
     language = req.language or "tr"
     
     # Öğrencinin geçmiş 10 vaka performansını yükle
@@ -1051,7 +1098,8 @@ async def evaluate_case_exam_endpoint(req: EvaluateCaseExamRequest, current_user
                 past_history=past_history,
                 language=language,
                 api_key=api_key.strip(),
-                model_name=model_name
+                model_name=model_name,
+                provider=req.provider,
             )
             
             # Veritabanına kaydet (Öğrenci Gelişim Hafızası)
@@ -1077,6 +1125,8 @@ async def evaluate_case_exam_endpoint(req: EvaluateCaseExamRequest, current_user
             )
             
             return {"success": True, "evaluation": eval_data, "eval_id": eval_id, "is_mock": False}
+        except AiError:
+            raise
         except Exception as e:
             err_msg = str(e)
             if "429" in err_msg or "quota" in err_msg.lower():
@@ -1087,7 +1137,7 @@ async def evaluate_case_exam_endpoint(req: EvaluateCaseExamRequest, current_user
             raise HTTPException(status_code=500, detail=f"Değerlendirme sırasında hata: Provider request failed.")
 
     # Çevrimdışı / Mock Değerlendirme (API Anahtarı girilmediğinde)
-    raise HTTPException(status_code=503, detail="A valid AI provider key is required for case evaluation.")
+    raise HTTPException(status_code=503, detail="AI API anahtarı tanımlı değil. V2'deki yapay zeka ayarlarından anahtarınızı ekleyin.")
 
 @app.get("/api/case-history")
 def get_case_history_endpoint(limit: int = 25, current_user: dict = Depends(get_current_user)):

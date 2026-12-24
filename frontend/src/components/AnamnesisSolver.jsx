@@ -1,13 +1,13 @@
-import React, { useState, useRef } from 'react';
-import { Stethoscope, Camera, UploadCloud, X, Send, Sparkles, Copy, Check, Download, AlertCircle, Loader2, FileText, CheckCircle2, ChevronRight, Activity, ShieldAlert, Lightbulb, Globe, ArrowLeftRight, Plus, Images, Award, HelpCircle, Printer } from 'lucide-react';
+import React, { useState, useEffect, useRef } from 'react';
+import { Camera, UploadCloud, X, Sparkles, Copy, Check, AlertCircle, Loader2, CheckCircle2, Activity, Lightbulb, Globe, Plus, Printer } from 'lucide-react';
 import { translations } from '../i18n';
 import { apiFetch } from '../api';
-import CaseSimulator from './CaseSimulator';
 
-export default function AnamnesisSolver({ lang = 'tr', setLang, documents, selectedDocId }) {
+export default function AnamnesisSolver({ lang: siteLang = 'tr', selectedDocId, aiPayload = {}, ensureKey = () => true }) {
+  // Rapor açıkken kendi dilini korur; böylece çeviri sitenin geri kalanını etkilemez.
+  const [lang, setLang] = useState(siteLang);
   const t = translations[lang] || translations.tr;
   
-  const [activeMode, setActiveMode] = useState('simulator'); // 'simulator' (12 soruluk vaka testi) | 'photo' (fotoğraf yükle çöz)
   const [anamnesisText, setAnamnesisText] = useState('');
   const [selectedImages, setSelectedImages] = useState([]); // [{ id, base64, mimeType, name }]
   const [analysisResult, setAnalysisResult] = useState(null);
@@ -18,6 +18,10 @@ export default function AnamnesisSolver({ lang = 'tr', setLang, documents, selec
   const [isCopied, setIsCopied] = useState(false);
   const [previewModalImg, setPreviewModalImg] = useState(null);
   const fileInputRef = useRef(null);
+
+  useEffect(() => {
+    if (!analysisResult) setLang(siteLang);
+  }, [siteLang, analysisResult]);
 
   const handleImageFiles = (files) => {
     if (!files || files.length === 0) return;
@@ -64,6 +68,8 @@ export default function AnamnesisSolver({ lang = 'tr', setLang, documents, selec
       return;
     }
 
+    if (!ensureKey()) return;
+
     setErrorMessage('');
     setIsLoading(true);
     setAnalysisResult(null);
@@ -80,7 +86,8 @@ export default function AnamnesisSolver({ lang = 'tr', setLang, documents, selec
             mime_type: img.mimeType
           })),
           language: lang,
-          doc_id: selectedDocId || undefined
+          doc_id: selectedDocId || undefined,
+          ...aiPayload
         })
       });
 
@@ -112,7 +119,7 @@ export default function AnamnesisSolver({ lang = 'tr', setLang, documents, selec
       return;
     }
 
-    if (!analysisResult) return;
+    if (!analysisResult || !ensureKey()) return;
 
     setIsTranslating(true);
     setErrorMessage('');
@@ -123,7 +130,8 @@ export default function AnamnesisSolver({ lang = 'tr', setLang, documents, selec
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           analysis: analysisResult,
-          target_language: targetLang
+          target_language: targetLang,
+          ...aiPayload
         })
       });
 
@@ -195,105 +203,8 @@ ${analysisResult.clinical_pearls}
   ];
 
   return (
-    <div className="max-w-5xl mx-auto space-y-6">
+    <div className="space-y-6">
       
-      {/* Üst Başlık ve Dil Seçimi Banner'ı */}
-      <div className="no-print bg-gradient-to-r from-teal-900/40 via-blue-900/30 to-indigo-900/40 border border-slate-800 rounded-3xl p-6 sm:p-8 shadow-xl flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
-        <div className="space-y-2 max-w-2xl">
-          <div className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-full bg-teal-500/10 border border-teal-500/20 text-teal-300 text-xs font-semibold">
-            <Stethoscope className="w-3.5 h-3.5 text-teal-400" />
-            <span>{t.tabAnamnesis}</span>
-          </div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
-            {t.anamnesisTitle}
-          </h1>
-          <p className="text-sm text-slate-300 leading-relaxed">
-            {t.anamnesisSubtitle}
-          </p>
-        </div>
-
-        {/* Dil Seçici Butonları */}
-        <div className="flex flex-col space-y-1.5 shrink-0 bg-slate-950/80 border border-slate-800 p-2 rounded-2xl">
-          <span className="text-[11px] font-semibold text-slate-400 px-1">{t.langSelect}</span>
-          <div className="flex items-center space-x-1">
-            <button
-              onClick={() => {
-                if (analysisResult) {
-                  handleTranslateTo('tr');
-                } else {
-                  setLang('tr');
-                }
-              }}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
-                lang === 'tr'
-                  ? 'bg-blue-600 text-white shadow-md'
-                  : 'text-slate-400 hover:text-white hover:bg-slate-800'
-              }`}
-            >
-              🇹🇷 Türkçe
-            </button>
-            <button
-              onClick={() => {
-                if (analysisResult) {
-                  handleTranslateTo('de');
-                } else {
-                  setLang('de');
-                }
-              }}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
-                lang === 'de'
-                  ? 'bg-teal-600 text-white shadow-md'
-                  : 'text-slate-400 hover:text-white hover:bg-slate-800'
-              }`}
-            >
-              🇩🇪 Deutsch (FSP)
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* Çalışma Modu Seçici (12 Soruluk İnteraktif Vaka vs Anamnez Fotoğrafı Çözücü) */}
-      <div className="no-print flex items-center p-1.5 bg-slate-900/90 border border-slate-800 rounded-2xl max-w-2xl mx-auto shadow-md">
-        <button
-          type="button"
-          onClick={() => setActiveMode('simulator')}
-          className={`flex-1 py-2.5 px-4 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center space-x-2 transition-all ${
-            activeMode === 'simulator'
-              ? 'bg-gradient-to-r from-teal-500 to-blue-600 text-white shadow-md shadow-teal-500/20'
-              : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
-          }`}
-        >
-          <Award className="w-4 h-4" />
-          <span>{lang === 'de' ? '12-Fragen Fallsimulation & Prüfung' : '✨ 12 Soruluk İnteraktif Vaka Sınavı'}</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveMode('photo')}
-          className={`flex-1 py-2.5 px-4 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center space-x-2 transition-all ${
-            activeMode === 'photo'
-              ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-md shadow-blue-500/20'
-              : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
-          }`}
-        >
-          <Camera className="w-4 h-4" />
-          <span>{lang === 'de' ? 'Anamnesebogen- & Fotoanalyse' : '📸 Anamnez Fotoğrafı / Belge Çöz'}</span>
-        </button>
-      </div>
-
-      {/* 1. MOD: 12 SORULUK İNTERAKTİF VAKA SİMÜLATÖRÜ */}
-      {activeMode === 'simulator' && (
-        <CaseSimulator
-          lang={lang}
-          documents={documents}
-          selectedDocId={selectedDocId}
-        />
-      )}
-
-      {/* 2. MOD: ANAMNEZ FOTOĞRAFI & HIZLI ÇÖZÜM */}
-      {activeMode === 'photo' && (
-        <div className="space-y-6">
-
       {errorMessage && (
         <div className="p-4 rounded-2xl bg-rose-950/40 border border-rose-800 text-rose-300 flex items-center justify-between text-xs sm:text-sm">
           <div className="flex items-center space-x-2">
@@ -306,8 +217,12 @@ ${analysisResult.clinical_pearls}
 
       {/* Giriş Alanı: Çoklu Fotoğraf Yükleme + Metin Girişi */}
       {!analysisResult && (
-        <div className="bg-slate-900/60 border border-slate-800 rounded-3xl p-6 shadow-xl space-y-6">
-          
+        <div className="bg-slate-900/60 border border-slate-800 rounded-2xl p-5 sm:p-6 shadow-xl space-y-6">
+          <div>
+            <h2 className="text-xl font-black text-white">{t.anamnesisTitle}</h2>
+            <p className="text-xs sm:text-sm text-slate-400 mt-1">{t.anamnesisSubtitle}</p>
+          </div>
+
           {/* Çoklu Fotoğraf Yükleme / Yapıştırma Alanı */}
           <div>
             <div className="flex items-center justify-between mb-2">
@@ -390,7 +305,7 @@ ${analysisResult.clinical_pearls}
                     <Camera className="w-6 h-6" />
                   </div>
                   <span className="text-sm font-bold text-teal-200">
-                    {lang === 'de' ? '📷 Kamera öffnen' : '📷 Telefon Kamerası ile Çek'}
+                    {lang === 'de' ? 'Kamera öffnen' : 'Telefon Kamerası ile Çek'}
                   </span>
                   <span className="text-[11px] text-teal-300/70 mt-0.5">
                     {lang === 'de' ? 'Dokument / Anamnese fotografieren' : 'Belgeyi veya el yazısını hemen çekin'}
@@ -412,7 +327,7 @@ ${analysisResult.clinical_pearls}
                     <UploadCloud className="w-6 h-6" />
                   </div>
                   <span className="text-sm font-bold text-slate-200">
-                    {lang === 'de' ? '🖼️ Galerie / Dateien' : '🖼️ Galeriden / Dosyalardan Seç'}
+                    {lang === 'de' ? 'Galerie / Dateien' : 'Galeriden / Dosyalardan Seç'}
                   </span>
                   <span className="text-[11px] text-slate-500 mt-0.5">
                     {lang === 'de' ? 'Mehrere Bilder hochladen' : 'Çoklu görsel veya PDF fotoğrafı yükle'}
@@ -487,7 +402,7 @@ ${analysisResult.clinical_pearls}
           
           {/* Çeviri Yükleme Katmanı */}
           {isTranslating && (
-            <div className="absolute inset-0 z-30 bg-slate-950/80 backdrop-blur-sm rounded-3xl flex flex-col items-center justify-center space-y-3 p-6 text-center">
+            <div className="absolute inset-0 z-30 bg-slate-950/80 backdrop-blur-sm rounded-2xl flex flex-col items-center justify-center space-y-3 p-6 text-center">
               <Loader2 className="w-8 h-8 animate-spin text-teal-400" />
               <div className="text-sm font-bold text-slate-100">
                 {lang === 'tr' ? 'Vaka Almancaya (FSP / KP Formatına) Çevriliyor...' : 'Vaka Türkçeye Çevriliyor...'}
@@ -499,11 +414,11 @@ ${analysisResult.clinical_pearls}
           )}
 
           {/* Üst Başlık & Kontroller */}
-          <div className="bg-slate-900/90 border border-slate-800 rounded-3xl p-6 shadow-2xl space-y-6">
+          <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-6 shadow-2xl space-y-6">
             
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-800 pb-4">
               <div>
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-teal-400 px-3 py-1 rounded-full bg-teal-500/10 border border-teal-500/20">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-teal-400 px-3 py-1 rounded-full bg-teal-500/10 border border-teal-500/20 inline-block">
                   {lang === 'de' ? 'Klinische Falllösung (Deutsch)' : 'Klinik Vaka Çözümü (Türkçe)'}
                 </span>
                 <h2 className="text-xl sm:text-2xl font-bold text-slate-100 mt-2">
@@ -667,9 +582,6 @@ ${analysisResult.clinical_pearls}
           </div>
 
         </div>
-      )}
-
-      </div>
       )}
 
       {/* Büyük Görsel Önizleme Modalı */}

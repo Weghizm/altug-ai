@@ -1,8 +1,7 @@
 from __future__ import annotations
 import os
-import re
 import json
-import httpx
+from ai_client import call_ai_json
 from typing import Dict, Any, Optional, List
 
 ANAMNESIS_PROMPT_TR = """Sen uzman bir tıp akademisyeni ve klinik vaka değerlendiricisisin.
@@ -102,90 +101,21 @@ async def solve_anamnesis_case(
     images: Optional[List[Dict[str, str]]] = None,
     language: str = "tr",
     api_key: str = "",
-    model_name: str = "gemini-3.6-flash"
+    model_name: str = "",
+    provider: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
     Anamnez görsellerini (tek veya çoklu) veya metnini Gemini 3.6 Flash ile derinlemesine analiz eder (TR / DE).
     """
     system_prompt = ANAMNESIS_PROMPT_DE if language.lower() == "de" else ANAMNESIS_PROMPT_TR
-    clean_model = (model_name or "gemini-3.6-flash").replace("models/", "").strip()
-
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{clean_model}:generateContent"
-    headers = {"Content-Type": "application/json", "x-goog-api-key": api_key}
-    
     user_text = f"{system_prompt}\n\n"
     if anamnesis_text.strip():
         user_text += f"### GİRİLEN ANAMNEZ / VAKA METNİ:\n\"\"\"\n{anamnesis_text.strip()}\n\"\"\"\n\n"
     user_text += "Lütfen yukarıdaki görsel(leri) ve/veya vaka metnini birlikte ve kapsamlı şekilde analiz ederek JSON formatında çözümü hazırla."
 
-    parts = [{"text": user_text}]
-    
-    # Çoklu görsel listesi varsa ekle
-    if images and isinstance(images, list):
-        for img in images:
-            b64 = img.get("base64") or img.get("data")
-            if b64:
-                raw_b64 = b64.split(",", 1)[1] if "," in b64 else b64
-                m_type = img.get("mime_type") or img.get("mimeType") or "image/jpeg"
-                parts.append({
-                    "inline_data": {
-                        "mime_type": m_type,
-                        "data": raw_b64
-                    }
-                })
-    elif image_base64:
-        raw_b64 = image_base64.split(",", 1)[1] if "," in image_base64 else image_base64
-        parts.append({
-            "inline_data": {
-                "mime_type": image_mime_type or "image/jpeg",
-                "data": raw_b64
-            }
-        })
-
-    clean_model = "gemini-3.5-flash-lite"
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{clean_model}:generateContent"
-    headers = {"Content-Type": "application/json", "x-goog-api-key": api_key}
-    payload = {
-        "contents": [{"parts": parts}],
-        "generationConfig": {
-            "temperature": 0.2,
-            "responseMimeType": "application/json"
-        }
-    }
-
-    async with httpx.AsyncClient(timeout=120.0) as client:
-        response = await client.post(url, headers=headers, json=payload)
-        if response.status_code != 200:
-            error_msg = response.text
-            try:
-                err_json = response.json()
-                if "error" in err_json and "message" in err_json["error"]:
-                    error_msg = err_json["error"]["message"]
-            except Exception:
-                pass
-            raise RuntimeError(f"Gemini Anamnez Çözüm Hatası ({response.status_code}): {error_msg}")
-            
-        data = response.json()
-        candidates = data.get("candidates", [])
-        if not candidates:
-            raise RuntimeError("Yapay zekadan geçerli bir çözüm dönmedi.")
-            
-        res_parts = candidates[0].get("content", {}).get("parts", [])
-        if not res_parts:
-            raise RuntimeError("Model boş bir yanıt üretti.")
-            
-        raw_text = res_parts[0].get("text", "").strip()
-        clean_text = re.sub(r'^```(json)?', '', raw_text, flags=re.MULTILINE)
-        clean_text = re.sub(r'```$', '', clean_text, flags=re.MULTILINE).strip()
-        
-        try:
-            return json.loads(clean_text)
-        except Exception:
-            s = clean_text.find('{')
-            e = clean_text.rfind('}')
-            if s != -1 and e != -1:
-                return json.loads(clean_text[s:e+1])
-            raise
+    if not images and image_base64:
+        images = [{"base64": image_base64, "mime_type": image_mime_type or "image/jpeg"}]
+    return await call_ai_json(user_text, api_key, model_name, provider, images=images)
 
 def generate_mock_anamnesis_solution(language: str = "tr") -> Dict[str, Any]:
     """
@@ -258,13 +188,13 @@ async def translate_anamnesis_analysis(
     analysis_data: Dict[str, Any],
     target_language: str = "de",
     api_key: str = "",
-    model_name: str = "gemini-3.6-flash"
+    model_name: str = "",
+    provider: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
     Mevcut vaka çözümünü tek tıkla diğer dile (Almanca <-> Türkçe) eksiksiz ve terminolojiye uygun çevirir.
     """
     is_de = target_language.lower() == "de"
-    clean_model = (model_name or "gemini-3.6-flash").replace("models/", "").strip()
 
     if is_de:
         prompt = f"""Du bist ein hochqualifizierter medizinischer Fachübersetzer und Prüfer für deutsche Approbationsprüfungen (FSP / Kenntnisprüfung).
@@ -292,34 +222,4 @@ Aşağıdaki klinik vaka analizini eksiksiz, anlaşılır ve Türk tıbbi termin
 Birebir aynı JSON şemasında Türkçe olarak saf JSON ver:
 """
 
-    clean_model = "gemini-3.5-flash-lite"
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{clean_model}:generateContent"
-    headers = {"Content-Type": "application/json", "x-goog-api-key": api_key}
-    payload = {
-        "contents": [{"parts": [{"text": prompt}]}],
-        "generationConfig": {
-            "temperature": 0.2,
-            "responseMimeType": "application/json"
-        }
-    }
-
-    async with httpx.AsyncClient(timeout=120.0) as client:
-        response = await client.post(url, headers=headers, json=payload)
-        if response.status_code != 200:
-            raise RuntimeError(f"Çeviri API Hatası ({response.status_code}): {response.text}")
-            
-        data = response.json()
-        parts = data.get("candidates", [])[0].get("content", {}).get("parts", [])
-        raw_text = parts[0].get("text", "").strip()
-        clean_text = re.sub(r'^```(json)?', '', raw_text, flags=re.MULTILINE)
-        clean_text = re.sub(r'```$', '', clean_text, flags=re.MULTILINE).strip()
-        
-        try:
-            return json.loads(clean_text)
-        except Exception:
-            s = clean_text.find('{')
-            e = clean_text.rfind('}')
-            if s != -1 and e != -1:
-                return json.loads(clean_text[s:e+1])
-            raise
-
+    return await call_ai_json(prompt, api_key, model_name, provider)

@@ -11,10 +11,10 @@ import SavedQuizzes from './components/SavedQuizzes';
 import HistoryResults from './components/HistoryResults';
 import SettingsModal from './components/SettingsModal';
 import AiChat from './components/AiChat';
-import AnamnesisSolver from './components/AnamnesisSolver';
 import KenntnispruefungHub from './components/KenntnispruefungHub';
 import { Sparkles, BookOpen, AlertCircle, ArrowRight, ShieldCheck, CheckCircle2 } from 'lucide-react';
 import { translations } from './i18n';
+import { restoreDeviceKeys } from './aiSettings';
 import { apiFetch, getAuthToken, getAuthUser, setAuthUser, clearAuthSession, startGuestSession } from './api';
 
 export default function App() {
@@ -27,7 +27,7 @@ export default function App() {
   // Eski hesaplar (ör. yerel yönetici) adresin sonuna #giris ekleyerek girebilir.
   const [showLogin, setShowLogin] = useState(() => window.location.hash === '#giris');
 
-  const [activeTab, setActiveTab] = useState('anamnesis'); // 'anamnesis', 'kp', 'create', 'chat', 'documents', 'quizzes', 'history', 'player', 'result'
+  const [activeTab, setActiveTab] = useState('kp'); // 'kp' (V2), 'create', 'chat', 'documents', 'quizzes', 'history', 'player', 'result'
   
   // Data States
   const [documents, setDocuments] = useState([]);
@@ -181,8 +181,12 @@ export default function App() {
   const fetchSettings = async () => {
     const requestToken = getAuthToken();
     try {
-      const res = await apiFetch('/api/settings');
-      const data = await res.json();
+      let res = await apiFetch('/api/settings');
+      let data = await res.json();
+      if (requestToken === getAuthToken() && await restoreDeviceKeys(getAuthUser(), data.provider_keys)) {
+        res = await apiFetch('/api/settings');
+        data = await res.json();
+      }
       if (requestToken !== getAuthToken()) return;
       setSettings(data);
       if (data.default_difficulty) setDifficulty(data.default_difficulty);
@@ -335,7 +339,7 @@ export default function App() {
     clearAuthSession();
     clearUserData();
     setCurrentUser(null);
-    setActiveTab('anamnesis');
+    setActiveTab('kp');
     openSession();
   };
 
@@ -418,18 +422,9 @@ export default function App() {
             lang={lang}
             documents={documents}
             selectedDocId={selectedDocId}
+            currentUser={currentUser}
             providerKeys={settings?.provider_keys}
             onSettingsChanged={fetchSettings}
-          />
-        )}
-
-        {/* 1. SEKME: ANAMNEZ VE KLASİK VAKA ÇÖZÜCÜ */}
-        {activeTab === 'anamnesis' && (
-          <AnamnesisSolver
-            lang={lang}
-            setLang={setLang}
-            documents={documents}
-            selectedDocId={selectedDocId}
           />
         )}
 

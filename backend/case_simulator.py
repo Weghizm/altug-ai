@@ -1,10 +1,8 @@
 import os
-import re
 import json
 import uuid
-import asyncio
-import httpx
 from typing import Dict, Any, List, Optional
+from ai_client import AiError, call_ai_json, is_gemini
 from db import get_documents, get_document_by_id
 from pdf_processor import get_topic_content
 
@@ -106,7 +104,8 @@ async def translate_case_exam(
     case_data: Dict[str, Any],
     target_language: str = "tr",
     api_key: str = "",
-    model_name: str = "gemini-2.5-flash"
+    model_name: str = "",
+    provider: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
     Klinik vaka sınavını (başlık, hasta hikayesi, vital bulgular, epikriz ve 12 soruyu)
@@ -114,7 +113,6 @@ async def translate_case_exam(
     """
     is_tr = target_language.lower() == "tr"
     source_obj = case_data.get("german" if is_tr else "turkish") or case_data
-    clean_model = (model_name or "gemini-2.5-flash").replace("models/", "").strip()
     
     if is_tr:
         prompt = f"""Sen uzman bir tıp doktoru, anestezi uzmanı ve Alman ATA/Kenntnisprüfung sınavları konusunda yetkin bir tıbbi çevirmensin.
@@ -179,56 +177,27 @@ Aşağıda verilen Alman Anestezi Teknikeri (ATA) Kenntnisprüfung sınav vakas�
 \"\"\"
 """
 
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{clean_model}:generateContent"
-    headers = {"Content-Type": "application/json", "x-goog-api-key": api_key}
-    payload = {
-        "contents": [{"parts": [{"text": prompt}]}],
-        "generationConfig": {
-            "temperature": 0.2,
-            "responseMimeType": "application/json"
-        }
-    }
+    trans_obj = await call_ai_json(prompt, api_key, model_name, provider)
+    if source_obj.get("questions") and not trans_obj.get("questions"):
+        raise AiError("bad_output")
 
-    async with httpx.AsyncClient(timeout=120.0) as client:
-        response = await client.post(url, headers=headers, json=payload)
-        if response.status_code != 200:
-            raise RuntimeError(f"Vaka Çeviri API Hatası ({response.status_code}): {response.text}")
+    updated_case = dict(case_data)
+    if is_tr:
+        updated_case["turkish"] = trans_obj
+    else:
+        updated_case["german"] = trans_obj
 
-        data = response.json()
-        cands = data.get("candidates", [])
-        if not cands:
-            raise RuntimeError("Çeviri modeli boş yanıt döndürdü.")
-        raw_text = cands[0].get("content", {}).get("parts", [])[0].get("text", "").strip()
-        clean_text = re.sub(r'^```(json)?', '', raw_text, flags=re.MULTILINE)
-        clean_text = re.sub(r'```$', '', clean_text, flags=re.MULTILINE).strip()
-        
-        try:
-            trans_obj = json.loads(clean_text)
-        except Exception:
-            s = clean_text.find('{')
-            e = clean_text.rfind('}')
-            if s != -1 and e != -1:
-                trans_obj = json.loads(clean_text[s:e+1])
-            else:
-                raise
+    # Aktif kök alanlarını da güncelle
+    active_target = "turkish" if is_tr else "german"
+    active_obj = updated_case.get(active_target) or trans_obj
+    updated_case["title"] = active_obj.get("title", updated_case.get("title"))
+    updated_case["patient_profile"] = active_obj.get("patient_profile", updated_case.get("patient_profile", {}))
+    updated_case["patient_story"] = active_obj.get("patient_story", updated_case.get("patient_story", ""))
+    updated_case["vital_and_findings"] = active_obj.get("vital_and_findings", updated_case.get("vital_and_findings", ""))
+    updated_case["anamnesis_summary"] = active_obj.get("anamnesis_summary", updated_case.get("anamnesis_summary", ""))
+    updated_case["questions"] = active_obj.get("questions", updated_case.get("questions", []))
 
-        updated_case = dict(case_data)
-        if is_tr:
-            updated_case["turkish"] = trans_obj
-        else:
-            updated_case["german"] = trans_obj
-
-        # Aktif kök alanlarını da güncelle
-        active_target = "turkish" if is_tr else "german"
-        active_obj = updated_case.get(active_target) or trans_obj
-        updated_case["title"] = active_obj.get("title", updated_case.get("title"))
-        updated_case["patient_profile"] = active_obj.get("patient_profile", updated_case.get("patient_profile", {}))
-        updated_case["patient_story"] = active_obj.get("patient_story", updated_case.get("patient_story", ""))
-        updated_case["vital_and_findings"] = active_obj.get("vital_and_findings", updated_case.get("vital_and_findings", ""))
-        updated_case["anamnesis_summary"] = active_obj.get("anamnesis_summary", updated_case.get("anamnesis_summary", ""))
-        updated_case["questions"] = active_obj.get("questions", updated_case.get("questions", []))
-
-        return updated_case
+    return updated_case
 
 async def generate_12_question_case(
     topic: str = "",
@@ -237,17 +206,13 @@ async def generate_12_question_case(
     language: str = "tr",
     urgency_type: str = "auto",
     api_key: str = "",
-    model_name: str = "gemini-3.6-flash",
-    variety_instruction: str = ""
+    model_name: str = "",
+    variety_instruction: str = "",
+    provider: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
     Gemini 3.6 Flash ile Yüklü PDF'lerden veya Web'den 4 SAYFALIK İKİ DİLLİ (Almanca + Türkçe) klinik vaka kitapçığı üretir.
     """
-    clean_model = (model_name or "gemini-3.6-flash").replace("models/", "").strip()
-
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{clean_model}:generateContent"
-    headers = {"Content-Type": "application/json", "x-goog-api-key": api_key}
-    
     urgency_directive = ""
     if urgency_type == "elective":
         urgency_directive = "\n### ÖNEMLİ TALİMAT: Bu vaka KESİNLİKLE ELEKTİF / PLANLANMIŞ BİR AMELİYATTIR (Elektiver Eingriff). Hasta açtır (6h/2h açlık tamdır), preoperatif viziti yapılmıştır. Kesinlikle acil RSI vakası YAPMA! Standart kontrollü elektif anestezi ve entübasyon/LMA yönetimi uygula.\n"
@@ -278,91 +243,62 @@ Konu / Başlık: {topic}
         user_text += "\nLütfen verilen bu PDF kaynaklarındaki (birden fazla kitap varsa her birinden faydalanıp harmanlayarak) klinik, anestezik ve cerrahi bilgilere dayanarak 4 sayfalık iki dilli (Almanca ve Türkçe) klinik vaka JSON dosyasını oluştur."
         user_text += "\n\nKRİTİK VE ZORUNLU KURAL: Kaynak PDF kitapları Almanca dilinde olsa dahi, çıktıda yer alan 'turkish' nesnesi içindeki vaka başlığı (title), hasta öyküsü (patient_story), muayene ve vital bulgular (vital_and_findings), epikriz özeti (anamnesis_summary) ve 12 sorunun tamamı ile ideal hekim cevaplarının TAMAMINI %100 AKICI, KUSURSUZ VE ANLAŞILIR TÜRKÇEYE ÇEVİREREK üret. 'turkish' alanı içinde ASLA Almanca soru veya Almanca cümle bırakma!"
 
-    clean_model = (model_name or "gemini-2.5-flash").replace("models/", "").strip()
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{clean_model}:generateContent"
-    headers = {"Content-Type": "application/json", "x-goog-api-key": api_key}
-    
     user_text += "\n" + variety_instruction
 
-    payload = {
-        "contents": [{"parts": [{"text": user_text}]}],
-        "generationConfig": {
-            "temperature": 0.85,
-            "responseMimeType": "application/json"
-        }
-    }
+    # Diğer sağlayıcıların çıktı sınırı iki dili tek yanıtta kaldırmıyor: önce Almanca, sonra çeviri.
+    if not is_gemini(api_key, provider):
+        user_text += (
+            "\n\nWICHTIG: Gib in dieser Antwort NUR das Objekt 'german' aus: {\"german\": {...}}. "
+            "Lass das Objekt 'turkish' vollständig weg. Alle 12 Fragen mit Musterlösung sind Pflicht."
+        )
+    result = await call_ai_json(user_text, api_key, model_name, provider, temperature=0.85)
+    if not result.get("german") and result.get("questions"):
+        result = {"german": result}
+    if not (result.get("german") or result.get("turkish") or {}).get("questions"):
+        raise AiError("bad_output")
 
-    async with httpx.AsyncClient(timeout=120.0) as client:
-        for attempt in range(3):
-            response = await client.post(url, headers=headers, json=payload)
-            if response.status_code == 200:
-                data = response.json()
-                candidates = data.get("candidates", [])
-                if candidates:
-                    parts = candidates[0].get("content", {}).get("parts", [])
-                    if parts:
-                        raw_text = parts[0].get("text", "").strip()
-                        clean_text = re.sub(r'^```(json)?', '', raw_text, flags=re.MULTILINE)
-                        clean_text = re.sub(r'```$', '', clean_text, flags=re.MULTILINE).strip()
-                        
-                        try:
-                            result = json.loads(clean_text)
-                        except Exception:
-                            s = clean_text.find('{')
-                            e = clean_text.rfind('}')
-                            if s != -1 and e != -1:
-                                result = json.loads(clean_text[s:e+1])
-                            else:
-                                raise
-                                
-                        result["case_id"] = str(uuid.uuid4())
-                        result["source_type"] = source_type
+    result["case_id"] = str(uuid.uuid4())
+    result["source_type"] = source_type
 
-                        # Türkçe bölümünün doğrulanması ve gerekirse otomatik onarımı
-                        tr_obj = result.get("turkish") or {}
-                        tr_questions = tr_obj.get("questions") or []
-                        needs_tr_repair = False
-                        
-                        if not tr_obj or not tr_questions or len(tr_questions) < 6:
-                            needs_tr_repair = True
-                        else:
-                            sample_text = (tr_obj.get("patient_story", "") + " " + " ".join(q.get("question", "") for q in tr_questions[:3])).lower()
-                            german_patterns = ["welche", "beschreiben sie", "erklären sie", "der patient", "die patientin", "untersuchung", "frage "]
-                            g_count = sum(1 for p in german_patterns if p in sample_text)
-                            if g_count >= 2 and not any(w in sample_text for w in ["hasta", "hastanın", "nedir", "açıklayınız", "belirtiniz", "yönetimi", "nelerdir"]):
-                                needs_tr_repair = True
+    # Türkçe bölümünün doğrulanması ve gerekirse otomatik onarımı
+    tr_obj = result.get("turkish") or {}
+    tr_questions = tr_obj.get("questions") or []
+    needs_tr_repair = False
+    
+    if not tr_obj or not tr_questions or len(tr_questions) < 6:
+        needs_tr_repair = True
+    else:
+        sample_text = (tr_obj.get("patient_story", "") + " " + " ".join(q.get("question", "") for q in tr_questions[:3])).lower()
+        german_patterns = ["welche", "beschreiben sie", "erklären sie", "der patient", "die patientin", "untersuchung", "frage "]
+        g_count = sum(1 for p in german_patterns if p in sample_text)
+        if g_count >= 2 and not any(w in sample_text for w in ["hasta", "hastanın", "nedir", "açıklayınız", "belirtiniz", "yönetimi", "nelerdir"]):
+            needs_tr_repair = True
 
-                        if needs_tr_repair and result.get("german") and api_key:
-                            try:
-                                repaired_case = await translate_case_exam(
-                                    case_data=result,
-                                    target_language="tr",
-                                    api_key=api_key,
-                                    model_name=clean_model
-                                )
-                                if repaired_case and repaired_case.get("turkish"):
-                                    result["turkish"] = repaired_case["turkish"]
-                            except Exception as repair_err:
-                                print(f"Otomatik Türkçe tamamlama uyarısı: {repair_err}")
+    if needs_tr_repair and result.get("german") and api_key:
+        try:
+            repaired_case = await translate_case_exam(
+                case_data=result,
+                target_language="tr",
+                api_key=api_key,
+                model_name=model_name,
+                provider=provider
+            )
+            if repaired_case and repaired_case.get("turkish"):
+                result["turkish"] = repaired_case["turkish"]
+        except Exception as repair_err:
+            print(f"Otomatik Türkçe tamamlama uyarısı: {type(repair_err).__name__}")
 
-                        active_lang_key = "german" if language.lower() == "de" else "turkish"
-                        active_obj = result.get(active_lang_key) or result.get("turkish") or result.get("german") or {}
-                        
-                        result["title"] = active_obj.get("title", topic)
-                        result["patient_profile"] = active_obj.get("patient_profile", {})
-                        result["patient_story"] = active_obj.get("patient_story", "")
-                        result["vital_and_findings"] = active_obj.get("vital_and_findings", "")
-                        result["anamnesis_summary"] = active_obj.get("anamnesis_summary", "")
-                        result["questions"] = active_obj.get("questions", [])
-                        
-                        return result
-                        
-            if response.status_code in [429, 503] and attempt < 2:
-                # 429 veya 503 geçici bekleme süresi
-                await asyncio.sleep(6.0 if attempt == 0 else 12.0)
-                continue
-                
-            raise RuntimeError(f"Vaka Üretim Hatası ({response.status_code}): {response.text}")
+    active_lang_key = "german" if language.lower() == "de" else "turkish"
+    active_obj = result.get(active_lang_key) or result.get("turkish") or result.get("german") or {}
+    
+    result["title"] = active_obj.get("title", topic)
+    result["patient_profile"] = active_obj.get("patient_profile", {})
+    result["patient_story"] = active_obj.get("patient_story", "")
+    result["vital_and_findings"] = active_obj.get("vital_and_findings", "")
+    result["anamnesis_summary"] = active_obj.get("anamnesis_summary", "")
+    result["questions"] = active_obj.get("questions", [])
+    
+    return result
 
 async def evaluate_user_case_answers(
     case_data: Dict[str, Any],
@@ -371,7 +307,8 @@ async def evaluate_user_case_answers(
     past_history: Optional[List[Dict[str, Any]]] = None,
     language: str = "tr",
     api_key: str = "",
-    model_name: str = "gemini-3.6-flash"
+    model_name: str = "",
+    provider: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
     Kullanıcının 12 soruya verdiği yazılı veya el yazısı fotoğraflarındaki (OCR) yanıtları
@@ -384,7 +321,6 @@ async def evaluate_user_case_answers(
         active_case = case_data.get("german") or case_data.get("turkish") or case_data
 
     user_answers = user_answers or {}
-    clean_model = (model_name or "gemini-3.6-flash").replace("models/", "").strip()
 
     # Geçmiş vaka hafızası özeti
     history_context = ""
@@ -546,56 +482,11 @@ Yanıtını SADECE aşağıdaki saf JSON formatında ver:
 }
 """
 
-    parts = [{"text": eval_prompt}]
-    
-    # Çoklu el yazısı fotoğrafı varsa multimodal payload'a ekle
-    if images and isinstance(images, list):
-        for img in images:
-            b64 = img.get("base64") or img.get("data")
-            if b64:
-                raw_b64 = b64.split(",", 1)[1] if "," in b64 else b64
-                m_type = img.get("mime_type") or img.get("mimeType") or "image/jpeg"
-                parts.append({
-                    "inline_data": {
-                        "mime_type": m_type,
-                        "data": raw_b64
-                    }
-                })
-
-    clean_model = "gemini-3.5-flash-lite"
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{clean_model}:generateContent"
-    headers = {"Content-Type": "application/json", "x-goog-api-key": api_key}
-    payload = {
-        "contents": [{"parts": parts}],
-        "generationConfig": {
-            "temperature": 0.2,
-            "responseMimeType": "application/json"
-        }
-    }
-
-    async with httpx.AsyncClient(timeout=150.0) as client:
-        for attempt in range(3):
-            response = await client.post(url, headers=headers, json=payload)
-            if response.status_code == 200:
-                data = response.json()
-                cand_parts = data.get("candidates", [])[0].get("content", {}).get("parts", [])
-                raw_text = cand_parts[0].get("text", "").strip()
-                clean_text = re.sub(r'^```(json)?', '', raw_text, flags=re.MULTILINE)
-                clean_text = re.sub(r'```$', '', clean_text, flags=re.MULTILINE).strip()
-                try:
-                    return json.loads(clean_text)
-                except Exception:
-                    s = clean_text.find('{')
-                    e = clean_text.rfind('}')
-                    if s != -1 and e != -1:
-                        return json.loads(clean_text[s:e+1])
-                    raise
-                    
-            if response.status_code in [429, 503] and attempt < 2:
-                await asyncio.sleep(6.0 if attempt == 0 else 12.0)
-                continue
-                
-            raise RuntimeError(f"Değerlendirme API Hatası ({response.status_code}): {response.text}")
+    result = await call_ai_json(eval_prompt, api_key, model_name, provider, images=images, timeout=150.0)
+    # Puansız veya eksik yanıt 0 puan olarak kaydedilmesin.
+    if not isinstance(result.get("total_score"), (int, float)) or not result.get("evaluations"):
+        raise AiError("bad_output")
+    return result
 
 def generate_mock_12_case(topic: str = "Akut Koroner Sendrom", language: str = "tr") -> Dict[str, Any]:
     """
