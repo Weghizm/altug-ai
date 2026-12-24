@@ -65,3 +65,10 @@ Giriş ekranı şimdilik kapalıdır. Her tarayıcı `POST /api/auth/guest` ile 
 - Üye hesaplarının cihaz kayıtları ayrıdır. Aynı tarayıcıdaki misafir oturumları ortak kaydı kullanır.
 - **Sil** hem sunucudaki hem cihazdaki kaydı kaldırır.
 - Gemini dışındaki sağlayıcılarda 12 soruluk vaka iki istekle hazırlanır: önce Almanca, sonra Türkçe.
+
+## Kitapların saklanması
+
+- Sunucu yüklenen PDF'in yalnızca metnini ve konu başlıklarını tutar (`*.book.json.gz`); PDF işlendikten sonra silinir. Eski PDF kayıtları çalışmaya devam eder.
+- Misafir oturumlarında aynı metin tarayıcının IndexedDB alanında (`altug_ai_books`) da saklanır ve sunucu verisi silinince kendiliğinden geri yüklenir. O tarayıcıyı kullanan herkes kitaplara ulaşabilir.
+- Üye hesaplarının kitapları tarayıcıda saklanmaz; onlar için kalıcı disk gerekir.
+- Taranmış (yalnızca resim) kitaplarda metin çıkmaz; yükleme sırasında uyarı verilir.

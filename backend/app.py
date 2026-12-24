@@ -1,15 +1,19 @@
+import hashlib
 import os
 import shutil
+import threading
 import uuid
 import io
 import hmac
 import sqlite3
 import db
 import admin_store
+import book_store
 from xml.sax.saxutils import escape
 from typing import List, Optional, Literal
 from pathlib import Path
 
+from fastapi.concurrency import run_in_threadpool
 from fastapi import FastAPI, UploadFile, File, Form, HTTPException, Query, Response, Body, Depends, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
@@ -21,7 +25,7 @@ from auth import (hash_password, verify_password, create_access_token, get_curre
 from db import (
     DATA_DIR,
     create_user, get_user_with_password_by_username, get_user_by_id,
-    save_document, get_documents, get_document_by_id, delete_document,
+    save_document, get_documents, get_document_by_id, document_exists, delete_document,
     save_quiz, get_quizzes, get_quiz_by_id, delete_quiz,
     save_quiz_result, get_quiz_results, get_user_setting, set_user_setting,
     save_chat_message, get_chat_history, clear_chat_history,
@@ -352,6 +356,77 @@ def admin_revoke_invitation(invitation_id: str, admin: dict = Depends(require_ad
 def health_check():
     return {"status": "ok", "message": "PDF Quiz API çalışıyor."}
 
+# Küçük sunucuda bellek yetsin diye aynı anda tek kitap işlenir.
+_book_lock = threading.Lock()
+
+
+def _store_book(user_id, doc_id, filename, file_size, topics, pages):
+    path = UPLOAD_DIR / user_id / f"{doc_id}{book_store.SUFFIX}"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    book_store.write_book(str(path), filename, file_size, topics, pages)
+    try:
+        saved = save_document(doc_id=doc_id, filename=filename, filepath=str(path), file_size=file_size,
+                              page_count=len(pages), topics=topics, user_id=user_id)
+    except Exception:
+        path.unlink(missing_ok=True)
+        raise
+    saved["kp_analysis"] = analyze_kp_alignment(topics)
+    return saved
+
+
+def _import_pdf(filepath, filename, file_size, doc_id, user_id):
+    with _book_lock:
+        structure = extract_pdf_structure(filepath)
+        pages = structure["pages"]
+        saved = _store_book(user_id, doc_id, filename, file_size, structure["topics"], pages)
+    # Uygulama yalnızca metni kullanır, PDF'in kendisini tutmaya gerek yok.
+    try:
+        os.remove(filepath)
+    except OSError:
+        pass
+    # Taranmış (resim) kitaplarda metin çıkmaz, yapay zeka bunları okuyamaz.
+    saved["text_missing"] = sum(len(p.strip()) for p in pages) < 40 * len(pages)
+    return saved
+
+
+def _restore_book(raw, user_id, wanted_id):
+    with _book_lock:
+        # Kitap eski kimliğini korur ki seçimler bozulmasın. Kimlik başka hesaptaysa içerikten yenisi
+        # türetilir; aynı yedek iki kez gelirse kitap çoğalmaz.
+        doc_id = str(wanted_id)
+        if document_exists(doc_id) and not get_document_by_id(doc_id, user_id=user_id):
+            doc_id = str(uuid.uuid5(uuid.NAMESPACE_OID, user_id + hashlib.sha256(raw).hexdigest()))
+        existing = get_document_by_id(doc_id, user_id=user_id)
+        if existing and os.path.exists(existing["filepath"]):
+            existing["kp_analysis"] = analyze_kp_alignment(existing["topics"])
+            return existing
+        book = book_store.parse_backup(raw)
+        return _store_book(user_id, doc_id, book["filename"], book["file_size"], book["topics"], book["pages"])
+
+
+@app.post("/api/documents/restore")
+async def restore_document(request: Request, doc_id: uuid.UUID, current_user: dict = Depends(get_current_user)):
+    """Tarayıcıda saklanan kitap metnini, sunucu verisi silindiyse geri yükler."""
+    raw = bytearray()
+    async for chunk in request.stream():
+        raw += chunk
+        if len(raw) > book_store.MAX_COMPRESSED:
+            raise HTTPException(status_code=413, detail="Kitap yedeği çok büyük.")
+    try:
+        document = await run_in_threadpool(_restore_book, bytes(raw), current_user["id"], doc_id)
+    except book_store.InvalidBackup as error:
+        raise HTTPException(status_code=400, detail=str(error)) from None
+    return {"success": True, "document": document}
+
+
+@app.get("/api/documents/{doc_id}/backup")
+def backup_document(doc_id: str, current_user: dict = Depends(get_current_user)):
+    doc = get_document_by_id(doc_id, user_id=current_user["id"])
+    if not doc or not book_store.is_text_book(doc["filepath"]) or not os.path.exists(doc["filepath"]):
+        raise HTTPException(status_code=404, detail="Belge bulunamadı.")
+    return FileResponse(doc["filepath"], media_type="application/octet-stream", headers={"Cache-Control": "no-store"})
+
+
 @app.post("/api/upload-pdf")
 async def upload_pdf(file: UploadFile = File(...), current_user: dict = Depends(get_current_user)):
     """
@@ -382,23 +457,8 @@ async def upload_pdf(file: UploadFile = File(...), current_user: dict = Depends(
             if source.read(5) != b"%PDF-":
                 raise HTTPException(status_code=400, detail="Geçerli bir PDF dosyası yükleyin.")
         
-        # PDF yapısını ve konuları analiz et
-        structure = extract_pdf_structure(filepath)
-        page_count = structure["page_count"]
-        topics = structure["topics"]
-        
-        # Veritabanına kaydet
-        saved_doc = save_document(
-            doc_id=doc_id,
-            filename=filename,
-            filepath=filepath,
-            file_size=file_size,
-            page_count=page_count,
-            topics=topics,
-            user_id=user_id,
-        )
-        saved_doc["kp_analysis"] = structure.get("kp_analysis")
-        
+        # Ağır işlem ayrı iş parçacığında: site bu sırada başka isteklere yanıt verebilir.
+        saved_doc = await run_in_threadpool(_import_pdf, filepath, filename, file_size, doc_id, user_id)
         return {
             "success": True,
             "document": saved_doc

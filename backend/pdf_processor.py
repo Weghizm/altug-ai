@@ -3,6 +3,8 @@ import re
 import fitz  # PyMuPDF
 from typing import List, Dict, Any, Optional
 
+from book_store import is_text_book, read_pages
+
 def extract_pdf_structure(filepath: str) -> Dict[str, Any]:
     """
     PDF dosyasını analiz eder, sayfa sayısını, meta verileri ve konu başlıklarını çıkarır.
@@ -12,6 +14,12 @@ def extract_pdf_structure(filepath: str) -> Dict[str, Any]:
 
     doc = fitz.open(filepath)
     page_count = len(doc)
+    pages = []
+    for page in doc:
+        pages.append(page.get_text("text"))
+        # MuPDF önbelleği büyük kitaplarda sunucu belleğini doldurmasın.
+        if len(pages) % 25 == 0:
+            fitz.TOOLS.store_shrink(100)
     
     # 1. Adım: PDF Dahili İçindekiler Tablosu (TOC / Bookmarks) Kontrolü
     toc = doc.get_toc(simple=True)
@@ -34,7 +42,7 @@ def extract_pdf_structure(filepath: str) -> Dict[str, Any]:
             # Önizleme metni çek
             start_p = max(1, min(page, page_count))
             end_p = max(start_p, min(next_page, page_count))
-            preview_text = get_text_range(doc, start_p, min(start_p + 1, end_p))[:300]
+            preview_text = join_pages(pages, start_p, min(start_p + 1, end_p))[:300]
             
             topics.append({
                 "id": f"toc_{i+1}",
@@ -48,15 +56,16 @@ def extract_pdf_structure(filepath: str) -> Dict[str, Any]:
             
     # 2. Adım: Eğer TOC yoksa veya çok az konu varsa, Başlık ve Font Analizi Yap
     if len(topics) < 2:
-        detected_topics = detect_headings_by_text(doc)
+        detected_topics = detect_headings_by_text(doc, pages)
         if detected_topics and len(detected_topics) > len(topics):
             topics = detected_topics
             
     # 3. Adım: Eğer hala konu bulunamadıysa mantıksal sayfa bloklarına böl
     if len(topics) == 0:
-        topics = create_fallback_page_chunks(doc)
+        topics = create_fallback_page_chunks(pages)
         
     doc.close()
+    fitz.TOOLS.store_shrink(100)
 
     kp_analysis = analyze_kp_alignment(topics)
 
@@ -64,9 +73,10 @@ def extract_pdf_structure(filepath: str) -> Dict[str, Any]:
         "page_count": page_count,
         "topics": topics,
         "kp_analysis": kp_analysis,
+        "pages": pages,
     }
 
-def detect_headings_by_text(doc: fitz.Document) -> List[Dict[str, Any]]:
+def detect_headings_by_text(doc: fitz.Document, pages: List[str]) -> List[Dict[str, Any]]:
     """
     Sayfaları tarayarak font büyüklüğü, kalınlık ve başlık kalıplarına göre konuları tespit eder.
     """
@@ -80,7 +90,10 @@ def detect_headings_by_text(doc: fitz.Document) -> List[Dict[str, Any]]:
     for page_idx in range(len(doc)):
         page_num = page_idx + 1
         page = doc[page_idx]
-        blocks = page.get_text("dict").get("blocks", [])
+        # Resimler istenmez: taranmış sayfalarda belleği şişirirler.
+        blocks = page.get_text("dict", flags=fitz.TEXTFLAGS_TEXT).get("blocks", [])
+        if page_num % 25 == 0:
+            fitz.TOOLS.store_shrink(100)
         
         for b in blocks:
             if b.get("type") != 0: # Sadece metin blokları
@@ -133,7 +146,7 @@ def detect_headings_by_text(doc: fitz.Document) -> List[Dict[str, Any]]:
         next_p = candidates[i+1]["page"] if i + 1 < len(candidates) else page_count
         end_p = max(start_p, next_p)
         
-        preview = get_text_range(doc, start_p, min(start_p + 1, end_p))[:250]
+        preview = join_pages(pages, start_p, min(start_p + 1, end_p))[:250]
         
         topics.append({
             "id": f"head_{i+1}",
@@ -147,12 +160,12 @@ def detect_headings_by_text(doc: fitz.Document) -> List[Dict[str, Any]]:
         
     return topics
 
-def create_fallback_page_chunks(doc: fitz.Document) -> List[Dict[str, Any]]:
+def create_fallback_page_chunks(pages: List[str]) -> List[Dict[str, Any]]:
     """
     Eğer hiç başlık bulunamazsa belgeyi 5-10 sayfalık mantıksal bölümlere ayırır.
     """
     topics = []
-    page_count = len(doc)
+    page_count = len(pages)
     chunk_size = 5 if page_count <= 30 else 10
     
     idx = 1
@@ -160,8 +173,8 @@ def create_fallback_page_chunks(doc: fitz.Document) -> List[Dict[str, Any]]:
         end_p = min(start_p + chunk_size - 1, page_count)
         
         # İlk sayfanın ilk anlamlı satırını başlık yapmaya çalış
-        first_page = doc[start_p - 1]
-        text_lines = [l.strip() for l in first_page.get_text().split("\n") if l.strip() and len(l.strip()) > 3]
+        first_page = pages[start_p - 1]
+        text_lines = [l.strip() for l in first_page.split("\n") if l.strip() and len(l.strip()) > 3]
         title_candidate = text_lines[0] if text_lines else f"Bölüm {idx} (Sayfa {start_p}-{end_p})"
         if len(title_candidate) > 60:
             title_candidate = title_candidate[:57] + "..."
@@ -173,11 +186,18 @@ def create_fallback_page_chunks(doc: fitz.Document) -> List[Dict[str, Any]]:
             "start_page": start_p,
             "end_page": end_p,
             "source": "chunk",
-            "preview": (first_page.get_text()[:250]).strip()
+            "preview": first_page[:250].strip()
         })
         idx += 1
         
     return topics
+
+def join_pages(pages: List[str], start_page: int, end_page: int) -> str:
+    return "\n\n".join(
+        f"--- Sayfa {number} ---\n{pages[number - 1]}"
+        for number in range(max(1, start_page), min(len(pages), end_page) + 1)
+        if pages[number - 1]
+    )
 
 def get_text_range(doc: fitz.Document, start_page: int, end_page: int) -> str:
     """
@@ -201,9 +221,12 @@ def get_topic_content(filepath: str, start_page: int, end_page: int, max_chars: 
     if not os.path.exists(filepath):
         raise FileNotFoundError(f"PDF bulunamadı: {filepath}")
         
-    doc = fitz.open(filepath)
-    content = get_text_range(doc, start_page, end_page)
-    doc.close()
+    if is_text_book(filepath):
+        content = join_pages(read_pages(filepath), start_page, end_page)
+    else:
+        doc = fitz.open(filepath)
+        content = get_text_range(doc, start_page, end_page)
+        doc.close()
     
     if len(content) > max_chars:
         # Karakter limiti aşıldığında anlamlı özetleme/kırpma

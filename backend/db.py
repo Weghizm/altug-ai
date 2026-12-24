@@ -269,6 +269,13 @@ def get_document_by_id(doc_id: str, user_id: str) -> Optional[Dict]:
         "topics": json.loads(r["topics_json"])
     }
 
+def document_exists(doc_id: str) -> bool:
+    conn = get_db_connection()
+    try:
+        return conn.execute("SELECT 1 FROM documents WHERE id = ?", (doc_id,)).fetchone() is not None
+    finally:
+        conn.close()
+
 def delete_document(doc_id: str, user_id: str) -> bool:
     doc = get_document_by_id(doc_id, user_id)
     if not doc:

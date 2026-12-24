@@ -2,9 +2,10 @@ import React, { useState, useRef } from 'react';
 import { UploadCloud, FileText, Trash2, CheckCircle, AlertCircle, Loader2, Sparkles, BookOpen } from 'lucide-react';
 import { apiFetch } from '../api';
 
-export default function PdfUploader({ documents, selectedDocId, onSelectDoc, onUploadSuccess, onDeleteDoc }) {
+export default function PdfUploader({ documents, selectedDocId, onSelectDoc, onUploadSuccess, onDeleteDoc, keptOnDevice }) {
   const [isDragging, setIsDragging] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
+  const [progress, setProgress] = useState(null); // { index, total, name }
   const [errorMessage, setErrorMessage] = useState('');
   const fileInputRef = useRef(null);
 
@@ -37,21 +38,27 @@ export default function PdfUploader({ documents, selectedDocId, onSelectDoc, onU
     setErrorMessage('');
     setIsUploading(true);
     const errors = [];
-    for (const file of files) {
+    for (const [index, file] of files.entries()) {
+      setProgress({ index: index + 1, total: files.length, name: file.name });
       try {
         if (!file.name.toLowerCase().endsWith('.pdf')) throw new Error('PDF seçin.');
         const formData = new FormData();
         formData.append('file', file);
         const res = await apiFetch('/api/upload-pdf', { method: 'POST', body: formData });
-        const data = await res.json();
+        const data = await res.json().catch(() => null);
+        if (!data) throw new Error('Sunucu yanıt vermedi. Biraz bekleyip bu kitabı tek başına yeniden yükleyin.');
         if (!res.ok || !data.success) throw new Error(data.detail || 'Yükleme başarısız.');
-        onUploadSuccess(data.document);
+        await onUploadSuccess(data.document);
+        if (data.document.text_missing) {
+          throw new Error('Yüklendi, ama sayfaları resim olduğu için yazısı okunamadı. Yapay zeka bu kitabı kullanamaz.');
+        }
       } catch (err) {
         errors.push(file.name + ': ' + err.message);
       }
     }
     setErrorMessage(errors.join(' | '));
     setIsUploading(false);
+    setProgress(null);
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
@@ -98,16 +105,23 @@ export default function PdfUploader({ documents, selectedDocId, onSelectDoc, onU
           
           <div>
             <h3 className="text-base font-semibold text-slate-200">
-              {isUploading ? 'PDF Analiz Ediliyor ve Konu Başlıkları Çıkarılıyor...' : 'PDF Dosyanızı Yükleyin'}
+              {isUploading ? `Kitap işleniyor (${progress?.index || 1}/${progress?.total || 1})` : 'PDF Dosyanızı Yükleyin'}
             </h3>
-            <p className="text-sm text-slate-400 mt-1">
-              Ders notları, tıp kitapları, klinik kılavuzları buraya sürükleyin veya <span className="text-blue-400 underline">dosya seçin</span>
+            <p className="text-sm text-slate-400 mt-1 break-words">
+              {isUploading ? (
+                <>{progress?.name}<br />Büyük kitaplar birkaç dakika sürebilir, sayfayı kapatmayın.</>
+              ) : (
+                <>Ders notları, tıp kitapları, klinik kılavuzları buraya sürükleyin veya <span className="text-blue-400 underline">dosya seçin</span></>
+              )}
             </p>
           </div>
 
           <div className="flex items-center space-x-2 text-xs text-slate-500 pt-2">
-            <span>• Otomatik İçindekiler & Bölüm Tespiti</span>
-            <span>• Yüksek Doğruluk</span>
+            <span>
+              {keptOnDevice
+                ? 'Kitapların yazısı bu tarayıcıda saklanır, sunucu yeniden başlarsa kendiliğinden geri yüklenir.'
+                : 'Dosya başına en fazla 100 MB.'}
+            </span>
           </div>
         </div>
       </div>

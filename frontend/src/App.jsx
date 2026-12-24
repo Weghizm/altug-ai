@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Navbar from './components/Navbar';
 import AdminPanel from './components/AdminPanel';
 import AuthScreen from './components/AuthScreen';
@@ -12,9 +12,10 @@ import HistoryResults from './components/HistoryResults';
 import SettingsModal from './components/SettingsModal';
 import AiChat from './components/AiChat';
 import KenntnispruefungHub from './components/KenntnispruefungHub';
-import { Sparkles, BookOpen, AlertCircle, ArrowRight, ShieldCheck, CheckCircle2 } from 'lucide-react';
+import { Loader2, Sparkles, BookOpen, AlertCircle, ArrowRight, ShieldCheck, CheckCircle2 } from 'lucide-react';
 import { translations } from './i18n';
 import { restoreDeviceKeys } from './aiSettings';
+import { deleteDeviceBook, saveDeviceBook, syncDeviceBooks, usesDeviceBooks } from './deviceBooks';
 import { apiFetch, getAuthToken, getAuthUser, setAuthUser, clearAuthSession, startGuestSession } from './api';
 
 export default function App() {
@@ -53,6 +54,13 @@ export default function App() {
   const [isGenerating, setIsGenerating] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [infoBanner, setInfoBanner] = useState('');
+  const [bookSync, setBookSync] = useState(null); // { index, total } | null
+
+  // Oturum yenilenince seçili kitap, geri yüklendikten sonra yeniden seçilir.
+  const lastDocIdRef = useRef(null);
+  useEffect(() => {
+    if (selectedDocId) lastDocIdRef.current = selectedDocId;
+  }, [selectedDocId]);
 
   const openSession = async () => {
     setAuthError(false);
@@ -90,7 +98,7 @@ export default function App() {
     const handleRenewed = (event) => {
       clearUserData();
       setCurrentUser(event.detail);
-      setInfoBanner('Önceki oturum sona erdi, yenisi açıldı. API anahtarınızı ve PDF\'lerinizi yeniden eklemeniz gerekebilir.');
+      setInfoBanner('Sunucu yeniden başladı, yeni oturum açıldı. Bu cihazda saklanan kitaplar ve anahtarlar geri yükleniyor.');
       setTimeout(() => setInfoBanner(''), 12000);
     };
     const handleHash = () => setShowLogin(window.location.hash === '#giris');
@@ -116,39 +124,37 @@ export default function App() {
 
   const fetchDocuments = async () => {
     const requestToken = getAuthToken();
+    const isCurrent = () => requestToken === getAuthToken();
     try {
-      // 1. Önce kullanıcının kendi tarayıcısındaki kalıcı IndexedDB kütüphanesini al
-      const localDocs = [];
-
-      // 2. Sunucudaki belgeleri al
-      let serverDocs = [];
-      try {
-        const res = await apiFetch('/api/documents');
-        const data = await res.json();
-        if (data.documents) {
-          serverDocs = data.documents;
-        }
-      } catch (err) {
-        console.warn('Sunucudan belgeler çekilemedi:', err);
-      }
-
-      // 3. Belgeleri ID'ye göre birleştir (yerel olanlar asla kaybolmaz!)
-      const mergedMap = new Map();
-      localDocs.forEach((d) => mergedMap.set(d.id, d));
-      serverDocs.forEach((d) => {
-        if (!mergedMap.has(d.id)) {
-          mergedMap.set(d.id, d);
-        }
-      });
-
-      const allDocs = Array.from(mergedMap.values());
-      if (requestToken !== getAuthToken()) return;
-      setDocuments(allDocs);
-      if (allDocs.length > 0 && !selectedDocId) {
-        setSelectedDocId(allDocs[0].id);
-      }
+      const res = await apiFetch('/api/documents');
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const docs = (await res.json()).documents || [];
+      if (!isCurrent()) return;
+      setDocuments(docs);
+      const previousId = lastDocIdRef.current;
+      setSelectedDocId((current) => current || (docs.find((d) => d.id === previousId) || docs[0])?.id || null);
+      if (usesDeviceBooks(getAuthUser())) await syncBooks(docs, previousId, isCurrent);
     } catch (err) {
       console.error('Belgeler yüklenemedi:', err);
+    }
+  };
+
+  const syncBooks = async (docs, previousId, isCurrent) => {
+    let failed = 0;
+    try {
+      failed = await syncDeviceBooks(docs.map((d) => d.id), {
+        onProgress: (index, total) => isCurrent() && setBookSync({ index, total }),
+        onRestored: (doc, oldId) => {
+          if (!isCurrent()) return;
+          setDocuments((prev) => [...prev.filter((d) => d.id !== doc.id), doc]);
+          setSelectedDocId((current) => (!current || oldId === previousId ? doc.id : current));
+        },
+      });
+    } finally {
+      if (isCurrent()) setBookSync(null);
+    }
+    if (failed && isCurrent()) {
+      setErrorMessage(`${failed} kitap geri yüklenemedi. Kitaplar cihazınızda duruyor, sayfayı yenileyince tekrar denenir.`);
     }
   };
 
@@ -197,8 +203,6 @@ export default function App() {
   };
 
   const handleUploadSuccess = async (newDoc) => {
-    // Tarayıcı içi kalıcı IndexedDB'ye kaydet (Render kapansa/güncellense bile kaybolmaz!)
-
     setDocuments((prev) => {
       const filtered = prev.filter((d) => d.id !== newDoc.id);
       return [newDoc, ...filtered];
@@ -208,6 +212,13 @@ export default function App() {
     setCustomTopic('');
     setInfoBanner(`"${newDoc.filename}" yüklendi ve ${newDoc.topics.length} konu çıkarıldı!`);
     setTimeout(() => setInfoBanner(''), 6000);
+    if (!usesDeviceBooks(getAuthUser())) return;
+    try {
+      await saveDeviceBook(newDoc.id);
+    } catch (err) {
+      console.error('Kitap cihaza kaydedilemedi:', err);
+      setErrorMessage(`"${newDoc.filename}" bu cihaza kaydedilemedi. Şimdi kullanabilirsiniz, ama sunucu yeniden başlarsa tekrar yüklemeniz gerekir.`);
+    }
   };
 
   const handleDeleteDoc = async (docId) => {
@@ -215,6 +226,7 @@ export default function App() {
     try {
       const response = await apiFetch(`/api/documents/${docId}`, { method: 'DELETE' });
       if (!response.ok) throw new Error('Document deletion failed');
+      if (usesDeviceBooks(getAuthUser())) await deleteDeviceBook(docId).catch(() => {});
       setDocuments((prev) => prev.filter((d) => d.id !== docId));
       if (selectedDocId === docId) {
         setSelectedDocId(documents.find((d) => d.id !== docId)?.id || null);
@@ -396,6 +408,15 @@ export default function App() {
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
         
         {/* Bilgilendirme ve Hata Bildirimleri */}
+        {bookSync && (
+          <div role="status" className="mb-6 px-4 py-3 rounded-2xl bg-slate-900/80 border border-slate-800 text-slate-300 flex items-center gap-2 text-xs sm:text-sm">
+            <Loader2 className="w-4 h-4 shrink-0 animate-spin text-teal-400" />
+            <span>
+              {lang === 'de' ? 'Bücher werden wiederhergestellt' : 'Kitaplarınız geri yükleniyor'} ({bookSync.index}/{bookSync.total})
+            </span>
+          </div>
+        )}
+
         {infoBanner && (
           <div className="mb-6 p-4 rounded-2xl bg-teal-950/40 border border-teal-700/60 text-teal-300 flex items-center justify-between text-xs sm:text-sm animate-pulse-subtle">
             <div className="flex items-center space-x-2">
@@ -582,6 +603,7 @@ export default function App() {
               }}
               onUploadSuccess={handleUploadSuccess}
               onDeleteDoc={handleDeleteDoc}
+              keptOnDevice={usesDeviceBooks(currentUser)}
             />
           </div>
         )}
