@@ -6,7 +6,7 @@ import {
   Trash2, Eye, EyeOff, BookOpen, AlertTriangle, ClipboardCheck
 } from 'lucide-react';
 
-export default function KenntnispruefungHub({ lang = 'tr', documents = [], selectedDocId }) {
+export default function KenntnispruefungHub({ lang = 'tr', documents = [], selectedDocId, providerKeys, onSettingsChanged }) {
   const isDe = lang === 'de';
 
   const [subMode, setSubMode] = useState('overview'); // 'overview' | 'oral' | 'practical'
@@ -80,7 +80,9 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
     return ['gemini-3.8-pro', 'gemini-2.5-flash', 'gemini-2.5-pro'].includes(saved) ? 'gemini-3.5-flash-lite' : saved;
   });
   const [v2ApiKey, setV2ApiKey] = useState('');
+  const [savingKey, setSavingKey] = useState(false);
   const [showAiPanel, setShowAiPanel] = useState(false);
+  const hasProviderKey = Boolean(providerKeys?.[v2Provider]);
 
   const [errorMsg, setErrorMsg] = useState('');
 
@@ -105,6 +107,43 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
     const key = getSavedApiKey();
     return { ...(key ? { api_key: key } : {}), provider: v2Provider, model_name: v2Model };
   };
+  // Anahtar sunucudaki kullanıcı ayarlarına yazılır; tarayıcı deposunda tutulmaz.
+  const handleStoreKey = async (e) => {
+    e.preventDefault();
+    const key = v2ApiKey.trim();
+    if (!key) return;
+    setSavingKey(true);
+    setErrorMsg('');
+    try {
+      const res = await apiFetch('/api/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ provider: v2Provider, provider_api_key: key }),
+      });
+      const data = await safeJson(res);
+      if (!res.ok) throw new Error(typeof data.detail === 'string' ? data.detail : `HTTP ${res.status}`);
+      await onSettingsChanged?.();
+      setV2ApiKey('');
+      setShowAiPanel(false);
+    } catch (err) {
+      setErrorMsg((isDe ? 'Schlüssel nicht gespeichert: ' : 'Anahtar kaydedilemedi: ') + err.message);
+    } finally {
+      setSavingKey(false);
+    }
+  };
+
+  const showRequestError = (res, data, fallback) => {
+    if (res.status === 503 && providerKeys && !hasProviderKey && !v2ApiKey.trim()) {
+      const name = v2Provider === 'nvidia' ? 'NVIDIA NIM' : v2Provider.toUpperCase();
+      setShowAiPanel(true);
+      setErrorMsg(isDe
+        ? `Kein API-Schlüssel für ${name} gespeichert. Bitte im Feld oben eintragen und speichern.`
+        : `${name} için kayıtlı API anahtarı yok. Yukarıdaki panele yapıştırıp Kaydet'e basın.`);
+      return;
+    }
+    setErrorMsg(data.detail || fallback);
+  };
+
   const handleSaveV2Ai = (nextProvider, nextModel, nextKey) => {
     setV2Provider(nextProvider);
     setV2Model(nextModel);
@@ -132,6 +171,8 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
         if (d.success && d.case) {
           setOralCase(d.case);
           if (d.case.ai_error) setErrorMsg(`AI Çeviri Uyarısı: ${d.case.ai_error}`);
+        } else {
+          showRequestError(res, d, 'Çeviri yapılamadı.');
         }
       }
       if (pracScenario && pracScenario.language !== newLang) {
@@ -144,6 +185,8 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
         if (d.success && d.scenario) {
           setPracScenario(d.scenario);
           if (d.scenario.ai_error) setErrorMsg(`AI Çeviri Uyarısı: ${d.scenario.ai_error}`);
+        } else {
+          showRequestError(res, d, 'Çeviri yapılamadı.');
         }
       }
     } catch (err) {
@@ -228,10 +271,10 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
         setOralStep('prep');
         if (data.case.ai_error) {
           setErrorMsg(`Gemini API Hatası (Demo moda geçildi): ${data.case.ai_error}`);
-          if (!getSavedApiKey()) setShowAiPanel(true);
+          if (!hasProviderKey && !getSavedApiKey()) setShowAiPanel(true);
         }
       } else {
-        setErrorMsg(data.detail || 'Sözlü vaka oluşturulamadı.');
+        showRequestError(res, data, 'Sözlü vaka oluşturulamadı.');
       }
     } catch (err) {
       setErrorMsg('Sunucu hatası: ' + err.message);
@@ -262,7 +305,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
         setOralStep('result');
         fetchCurriculum();
       } else {
-        setErrorMsg(data.detail || 'Değerlendirme yapılamadı.');
+        showRequestError(res, data, 'Değerlendirme yapılamadı.');
       }
     } catch (err) {
       setErrorMsg('Sunucu hatası: ' + err.message);
@@ -299,10 +342,10 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
         setPracScenario(data.scenario);
         if (data.scenario.ai_error) {
           setErrorMsg(`Gemini API Hatası (Demo moda geçildi): ${data.scenario.ai_error}`);
-          if (!getSavedApiKey()) setShowAiPanel(true);
+          if (!hasProviderKey && !getSavedApiKey()) setShowAiPanel(true);
         }
       } else {
-        setErrorMsg(data.detail || 'Pratik senaryo oluşturulamadı.');
+        showRequestError(res, data, 'Pratik senaryo oluşturulamadı.');
       }
     } catch (err) {
       setErrorMsg('Sunucu hatası: ' + err.message);
@@ -331,7 +374,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
         setPracResult(data.evaluation);
         fetchCurriculum();
       } else {
-        setErrorMsg(data.detail || 'Pratik değerlendirme yapılamadı.');
+        showRequestError(res, data, 'Pratik değerlendirme yapılamadı.');
       }
     } catch (err) {
       setErrorMsg('Sunucu hatası: ' + err.message);
@@ -474,7 +517,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
             <button
               onClick={() => setShowAiPanel((s) => !s)}
               className={`px-2.5 py-1.5 rounded-xl text-xs font-bold border transition-all ${
-                v2ApiKey.trim()
+                hasProviderKey || v2ApiKey.trim()
                   ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
                   : 'bg-amber-500/15 border-amber-500/40 text-amber-300'
               }`}
@@ -509,7 +552,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
             </button>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+          <form onSubmit={handleStoreKey} className="grid grid-cols-1 md:grid-cols-4 gap-2.5">
             <select
               value={v2Provider}
               onChange={(e) => {
@@ -540,8 +583,11 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
               type="password"
               value={v2ApiKey}
               onChange={(e) => handleSaveV2Ai(v2Provider, v2Model, e.target.value)}
+              autoComplete="off"
               placeholder={
-                v2Provider === 'nvidia'
+                hasProviderKey
+                  ? (isDe ? '✓ Schlüssel gespeichert (zum Ändern eingeben)' : '✓ Anahtar kayıtlı (değiştirmek için yapıştır)')
+                  : v2Provider === 'nvidia'
                   ? 'nvapi-... anahtarını yapıştır'
                   : v2Provider === 'groq'
                     ? 'gsk_... anahtarını yapıştır'
@@ -549,7 +595,14 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
               }
               className="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-emerald-500"
             />
-          </div>
+            <button
+              type="submit"
+              disabled={savingKey || !v2ApiKey.trim()}
+              className="rounded-xl bg-emerald-600 hover:bg-emerald-500 px-3 py-2 text-xs font-bold text-white disabled:opacity-40"
+            >
+              {savingKey ? (isDe ? 'Speichert...' : 'Kaydediliyor...') : (isDe ? 'Schlüssel speichern' : 'Anahtarı Kaydet')}
+            </button>
+          </form>
         </div>
       )}
 

@@ -418,6 +418,8 @@ export default function App() {
             lang={lang}
             documents={documents}
             selectedDocId={selectedDocId}
+            providerKeys={settings?.provider_keys}
+            onSettingsChanged={fetchSettings}
           />
         )}
 

@@ -128,8 +128,12 @@ class AuthRequest(BaseModel):
     invite_code: Optional[str] = Field(default=None, max_length=256)
     bootstrap_token: Optional[str] = Field(default=None, max_length=256)
 
+AI_PROVIDERS = ("gemini", "nvidia", "groq", "openrouter", "openai")
+
 class SettingsRequest(BaseModel):
     gemini_api_key: Optional[str] = None
+    provider: Optional[Literal["gemini", "nvidia", "groq", "openrouter", "openai"]] = None
+    provider_api_key: Optional[str] = Field(default=None, max_length=512)
     model_name: Optional[str] = None
     default_difficulty: Optional[str] = None
     default_question_count: Optional[int] = None
@@ -166,7 +170,8 @@ def get_effective_model_name(explicit_model: Optional[str] = None, user_id: Opti
 
 def get_provider_api_key(explicit_key: Optional[str], provider: Optional[str], user_id: str) -> str:
     if provider and provider.lower() != "gemini":
-        return (explicit_key or "").strip()
+        explicit = (explicit_key or "").strip()
+        return explicit or (get_user_setting(user_id, f"{provider.lower()}_api_key", "") or "").strip()
     return get_effective_api_key(explicit_key, user_id=user_id)
 
 # ----------------- KİMLİK DOĞRULAMA (AUTH) -----------------
@@ -627,6 +632,7 @@ def get_app_settings(current_user: dict = Depends(get_current_user)):
     return {
         "has_api_key": bool(raw_key),
         "masked_api_key": masked_key,
+        "provider_keys": {p: len(get_provider_api_key(None, p, user_id)) > 10 for p in AI_PROVIDERS},
         "model_name": stored_model,
         "default_difficulty": get_user_setting(user_id, "default_difficulty", "Orta"),
         "default_question_count": int(get_user_setting(user_id, "default_question_count", 5))
@@ -635,6 +641,11 @@ def get_app_settings(current_user: dict = Depends(get_current_user)):
 @app.post("/api/settings")
 def save_app_settings(req: SettingsRequest, current_user: dict = Depends(get_current_user)):
     user_id = current_user["id"]
+    if req.provider_api_key is not None:
+        provider_key = req.provider_api_key.strip()
+        if not req.provider or len(provider_key) <= 10:
+            raise HTTPException(status_code=400, detail="Sağlayıcı seçin ve geçerli bir API anahtarı girin.")
+        set_user_setting(user_id, f"{req.provider}_api_key", provider_key)
     if req.gemini_api_key is not None and req.gemini_api_key.strip():
         set_user_setting(user_id, "gemini_api_key", req.gemini_api_key.strip())
     if req.model_name:

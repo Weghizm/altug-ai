@@ -160,6 +160,23 @@ class ApiTests(unittest.TestCase):
         self.assertFalse(other.get("/api/settings").json()["has_api_key"])
         self.assertEqual(TestClient(app.app).get("/api/documents").status_code, 401)
 
+    def test_provider_key_is_stored_and_used_by_v2(self):
+        key = "nvapi-test-key-123456"
+        response = self.client.post("/api/settings", json={"provider": "nvidia", "provider_api_key": key})
+        self.assertEqual(response.status_code, 200, response.text)
+        settings = self.client.get("/api/settings")
+        self.assertTrue(settings.json()["provider_keys"]["nvidia"])
+        self.assertFalse(settings.json()["provider_keys"]["groq"])
+        self.assertNotIn(key, settings.text)
+        with patch.object(app, "generate_oral_case", return_value={"title": "x"}) as generate:
+            for provider, expected in (("nvidia", key), ("groq", "")):
+                self.client.post("/api/kp/oral/generate", json={"provider": provider})
+                self.assertEqual(generate.call_args.kwargs["api_key"], expected)
+        self.assertEqual(app.get_provider_api_key("explicit-key-123456", "nvidia", self.user_id), "explicit-key-123456")
+        for bad in ({"provider_api_key": key}, {"provider": "nvidia", "provider_api_key": "short"}):
+            self.assertEqual(self.client.post("/api/settings", json=bad).status_code, 400)
+        self.assertEqual(self.client.post("/api/settings", json={"provider": "evil", "provider_api_key": key}).status_code, 422)
+
     def test_invite_and_server_key_defaults(self):
         with patch.dict(os.environ, {"ALTUG_REGISTRATION_MODE": "invite", "ALTUG_INVITE_CODE": "test-invite",
                                      "GEMINI_API_KEY": "server-private-key", "ALTUG_ALLOW_SERVER_API_KEY": "false"}):
