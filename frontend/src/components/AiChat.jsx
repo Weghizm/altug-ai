@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Send, Bot, User, Trash2, Sparkles, Copy, Check, BookOpen, Layers, Zap, FileText, AlertCircle, Loader2, Image as ImageIcon, X, Camera, Eye, Plus, Images } from 'lucide-react';
 import { apiFetch } from '../api';
+import { tx } from '../i18nRuntime';
 
-export default function AiChat({ documents, selectedDocId, onSelectDoc }) {
+export default function AiChat({ lang = 'tr', documents, selectedDocId, onSelectDoc }) {
   const [messages, setMessages] = useState([]);
   const [inputMessage, setInputMessage] = useState('');
   const [selectedImages, setSelectedImages] = useState([]); // [{ id, base64, mimeType, name }]
@@ -105,6 +106,7 @@ export default function AiChat({ documents, selectedDocId, onSelectDoc }) {
           message: finalMsgText,
           doc_id: selectedDocId || undefined,
           session_id: 'default',
+          language: lang,
           images: currentImages.map((img) => ({
             base64: img.base64,
             mime_type: img.mimeType
@@ -139,7 +141,7 @@ export default function AiChat({ documents, selectedDocId, onSelectDoc }) {
   };
 
   const handleClearHistory = async () => {
-    if (!window.confirm('Sohbet geçmişini temizlemek istediğinize emin misiniz?')) return;
+    if (!window.confirm(tx('Sohbet geçmişini temizlemek istediğinize emin misiniz?'))) return;
     try {
       await apiFetch('/api/chat/history?session_id=default', { method: 'DELETE' });
       setMessages([]);
@@ -191,7 +193,7 @@ export default function AiChat({ documents, selectedDocId, onSelectDoc }) {
           }
           if (line.startsWith('- ') || line.startsWith('* ')) {
             return (
-              <div key={idx} className="flex items-start space-x-2 pl-2">
+              <div key={idx} className="flex items-start space-x-2 ps-2">
                 <span className="text-teal-400 font-bold">•</span>
                 <span>{renderInlineStyles(line.substring(2))}</span>
               </div>
@@ -304,8 +306,8 @@ export default function AiChat({ documents, selectedDocId, onSelectDoc }) {
               <div
                 className={`max-w-2xl rounded-2xl p-4 transition-all relative group space-y-2 ${
                   isUser
-                    ? 'bg-blue-600 text-white rounded-tr-none shadow-md shadow-blue-600/10'
-                    : 'bg-slate-950/80 border border-slate-800 text-slate-200 rounded-tl-none shadow-md'
+                    ? 'bg-blue-600 text-white rounded-se-none shadow-md shadow-blue-600/10'
+                    : 'bg-slate-950/80 border border-slate-800 text-slate-200 rounded-ss-none shadow-md'
                 }`}
               >
                 {/* Gönderilen Görseller Varsa Grid Olarak Göster */}
@@ -342,7 +344,7 @@ export default function AiChat({ documents, selectedDocId, onSelectDoc }) {
                   <button
                     onClick={() => handleCopyText(msg.content, msg.id)}
                     title="Metni Kopyala"
-                    className="absolute top-3 right-3 opacity-0 group-hover:opacity-100 p-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-400 hover:text-white transition-all"
+                    className="absolute top-3 end-3 opacity-0 group-hover:opacity-100 p-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-400 hover:text-white transition-all"
                   >
                     {copiedId === msg.id ? (
                       <Check className="w-3.5 h-3.5 text-emerald-400" />
@@ -361,7 +363,7 @@ export default function AiChat({ documents, selectedDocId, onSelectDoc }) {
             <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-teal-500 to-indigo-600 text-white flex items-center justify-center">
               <Bot className="w-4 h-4" />
             </div>
-            <div className="bg-slate-950/80 border border-slate-800 rounded-2xl rounded-tl-none p-4 text-slate-300 text-xs flex items-center space-x-2">
+            <div className="bg-slate-950/80 border border-slate-800 rounded-2xl rounded-ss-none p-4 text-slate-300 text-xs flex items-center space-x-2">
               <Loader2 className="w-4 h-4 animate-spin text-teal-400" />
               <span>Sınav Asistanı görselleri ve metni analiz ediyor...</span>
             </div>
@@ -405,7 +407,7 @@ export default function AiChat({ documents, selectedDocId, onSelectDoc }) {
                 <button
                   type="button"
                   onClick={() => removeImage(img.id)}
-                  className="absolute -top-1 -right-1 p-0.5 rounded-full bg-rose-900 hover:bg-rose-700 text-white shadow-md"
+                  className="absolute -top-1 -end-1 p-0.5 rounded-full bg-rose-900 hover:bg-rose-700 text-white shadow-md"
                 >
                   <X className="w-3 h-3" />
                 </button>
@@ -500,7 +502,7 @@ export default function AiChat({ documents, selectedDocId, onSelectDoc }) {
             />
             <button
               onClick={() => setPreviewModalImg(null)}
-              className="absolute top-4 right-4 p-2 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-white shadow-lg"
+              className="absolute top-4 end-4 p-2 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-white shadow-lg"
             >
               <X className="w-5 h-5" />
             </button>

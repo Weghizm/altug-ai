@@ -2,9 +2,12 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Sparkles, Stethoscope, CheckCircle2, AlertCircle, Loader2, Send, Copy, Check, Lightbulb, ChevronRight, BookOpen, Activity, ShieldCheck, UserCheck, MessageSquare, Award, ArrowRight, RotateCcw, Globe, FileText, Search, Printer, BookMarked, Edit3, Download, UploadCloud, Image, Trash2, History, TrendingUp, AlertTriangle, TrendingDown, X, Eye, Camera, RefreshCw, Smartphone, CheckSquare, Square } from 'lucide-react';
 import { translations } from '../i18n';
 import { apiFetch } from '../api';
+import { tx, txLines } from '../i18nRuntime';
 
 export default function CaseSimulator({ lang = 'tr', documents = [], selectedDocId, aiPayload = {}, ensureKey = () => true }) {
   const t = translations[lang] || translations.tr;
+  // Kitapçığın ikinci dili arayüzde ve veride 'tr' adıyla tutulur; sunucuya gerçek dil gider.
+  const secondLang = lang === 'de' ? 'tr' : lang;
 
   const handlePrint = () => {
     window.print();
@@ -129,12 +132,10 @@ export default function CaseSimulator({ lang = 'tr', documents = [], selectedDoc
   const [isCopied, setIsCopied] = useState(false);
   const [isTranslatingCase, setIsTranslatingCase] = useState(false);
   const [bookletPageFilter, setBookletPageFilter] = useState('all'); // 'all' (1-4) | 'tr' (3-4) | 'de' (1-2)
-  const [examLanguage, setExamLanguage] = useState(lang || 'tr');
+  const [examLanguage, setExamLanguage] = useState(lang === 'de' ? 'de' : 'tr');
 
   useEffect(() => {
-    if (lang) {
-      setExamLanguage(lang);
-    }
+    setExamLanguage(lang === 'de' ? 'de' : 'tr');
   }, [lang]);
 
   // 12 Soruluk Vaka ve Sınavı Diğer Dile Çevir / Senkronize Et (Almanca <-> Türkçe)
@@ -148,7 +149,7 @@ export default function CaseSimulator({ lang = 'tr', documents = [], selectedDoc
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           case_data: caseData,
-          target_language: targetLang,
+          target_language: targetLang === 'de' ? 'de' : secondLang,
           ...aiPayload
         })
       });
@@ -418,7 +419,7 @@ export default function CaseSimulator({ lang = 'tr', documents = [], selectedDoc
     if (!caseData || !ensureKey()) return;
 
     if (inputMode === 'photo' && uploadedImages.length === 0) {
-      alert(lang === 'de' ? 'Bitte laden Sie mindestens ein Foto Ihrer handschriftlichen Antworten hoch.' : 'Lütfen el yazısıyla çözdüğünüz sayfaların en az 1 fotoğrafını yükleyin.');
+      alert(tx(lang === 'de' ? 'Bitte laden Sie mindestens ein Foto Ihrer handschriftlichen Antworten hoch.' : 'Lütfen el yazısıyla çözdüğünüz sayfaların en az 1 fotoğrafını yükleyin.'));
       return;
     }
 
@@ -442,7 +443,7 @@ export default function CaseSimulator({ lang = 'tr', documents = [], selectedDoc
           case_data: caseData,
           user_answers: inputMode === 'text' ? userAnswers : null,
           images: inputMode === 'photo' ? uploadedImages : null,
-          language: examLanguage || lang,
+          language: examLanguage === 'de' ? 'de' : secondLang,
           ...aiPayload
         })
       });
@@ -465,7 +466,7 @@ export default function CaseSimulator({ lang = 'tr', documents = [], selectedDoc
   };
 
   const handleDeleteHistoryItem = async (evalId) => {
-    if (!window.confirm('Bu vaka sonucunu geçmişten silmek istediğinize emin misiniz?')) return;
+    if (!window.confirm(tx('Bu vaka sonucunu geçmişten silmek istediğinize emin misiniz?'))) return;
     try {
       await apiFetch(`/api/case-history/${evalId}`, { method: 'DELETE' });
       loadStudentAnalytics();
@@ -485,7 +486,7 @@ export default function CaseSimulator({ lang = 'tr', documents = [], selectedDoc
     text += `[3. SAYFA - TÜRKÇE ANAMNEZ & SORULAR]\n${tr.title}\n\n${tr.patient_story}\n\n${tr.vital_and_findings}\n\n`;
     text += `[4. SAYFA - TÜRKÇE EPİKRİZ & MODEL ÇÖZÜMLER]\n${tr.anamnesis_summary}\n\n`;
 
-    navigator.clipboard.writeText(text);
+    navigator.clipboard.writeText(txLines(text));
     setIsCopied(true);
     setTimeout(() => setIsCopied(false), 2500);
   };
@@ -741,12 +742,12 @@ export default function CaseSimulator({ lang = 'tr', documents = [], selectedDoc
                       ? (lang === 'de' ? 'z.B. Elektive Cholezystektomie, Hüft-TEP, Strumaresektion, Leistenhernie...' : 'Örn: Elektif Laparoskopik Kolesistektomi, Kalça TEP, Tiroid Cerrahisi, Fıtık Onarımı...')
                       : (lang === 'de' ? 'z.B. Akutes Abdomen bei Ileus, perforierte Appendizitis, Polytrauma...' : 'Örn: Akut İleus & Mide Doluluğu, Perfore Apandisit, Politravma & Şok...')
                   }
-                  className="w-full bg-slate-950 border border-slate-800 rounded-2xl pl-4 pr-10 py-3.5 text-xs sm:text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-teal-500"
+                  className="w-full bg-slate-950 border border-slate-800 rounded-2xl ps-4 pe-10 py-3.5 text-xs sm:text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-teal-500"
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') handleGenerateCase();
                   }}
                 />
-                <Search className="w-4 h-4 text-slate-500 absolute right-3.5 top-1/2 -translate-y-1/2" />
+                <Search className="w-4 h-4 text-slate-500 absolute end-3.5 top-1/2 -translate-y-1/2" />
               </div>
             </div>
 
@@ -1541,7 +1542,7 @@ export default function CaseSimulator({ lang = 'tr', documents = [], selectedDoc
                                 alt={img.name}
                                 className="w-full h-full object-cover"
                               />
-                              <div className="absolute top-2 left-2 px-2 py-0.5 rounded-lg bg-black/80 text-[10px] font-black text-purple-300 border border-purple-500/40">
+                              <div className="absolute top-2 start-2 px-2 py-0.5 rounded-lg bg-black/80 text-[10px] font-black text-purple-300 border border-purple-500/40">
                                 Sayfa #{idx + 1}
                               </div>
                               <button
@@ -1708,7 +1709,7 @@ export default function CaseSimulator({ lang = 'tr', documents = [], selectedDoc
 
               {/* Skor Rozeti */}
               <div className="flex items-center space-x-3 bg-slate-950 p-3 rounded-2xl border border-teal-500/40 shrink-0">
-                <div className="text-right">
+                <div className="text-end">
                   <div className="text-xs text-slate-400">{lang === 'de' ? 'Gesamtergebnis' : 'Sınav Skoru'}</div>
                   <div className="text-xl font-black text-teal-300">
                     {evaluationResult.total_score} / {evaluationResult.max_score || 120}
@@ -1752,7 +1753,7 @@ export default function CaseSimulator({ lang = 'tr', documents = [], selectedDoc
                   <AlertTriangle className="w-4 h-4 text-rose-400 animate-pulse" />
                   <span>⚠️ {lang === 'de' ? 'Wiederkehrende Fehler & Warnungen:' : 'Sık Tekrarlanan Hatalar & Kritik Hafıza Uyarısı:'}</span>
                 </div>
-                <ul className="space-y-1.5 pl-1">
+                <ul className="space-y-1.5 ps-1">
                   {evaluationResult.recurring_mistakes.map((mistake, mIdx) => (
                     <li key={mIdx} className="text-xs text-rose-200/90 flex items-start space-x-2 leading-relaxed">
                       <span className="text-rose-400 font-bold mt-0.5">•</span>
@@ -2089,7 +2090,7 @@ export default function CaseSimulator({ lang = 'tr', documents = [], selectedDoc
             <button
               type="button"
               onClick={() => setPreviewImage(null)}
-              className="absolute top-4 right-4 z-10 p-2 rounded-full bg-black/70 text-white hover:bg-black"
+              className="absolute top-4 end-4 z-10 p-2 rounded-full bg-black/70 text-white hover:bg-black"
             >
               <X className="w-6 h-6" />
             </button>

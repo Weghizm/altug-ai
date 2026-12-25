@@ -17,7 +17,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi import FastAPI, UploadFile, File, Form, HTTPException, Query, Response, Body, Depends, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import JSONResponse, StreamingResponse, FileResponse
+from fastapi.responses import JSONResponse, Response, StreamingResponse, FileResponse
 from pydantic import BaseModel, Field
 
 from auth import (hash_password, verify_password, create_access_token, get_current_user,
@@ -40,6 +40,8 @@ from anamnesis_solver import solve_anamnesis_case, translate_anamnesis_analysis
 from case_simulator import generate_12_question_case, evaluate_user_case_answers, translate_case_exam
 from ai_client import AiError, check_key
 import fsp_trainer
+import rtl_pdf
+from languages import has_arabic_script, language_note
 from case_variety import generate_varied, is_generic_topic
 from kp_curriculum import get_curriculum_payload
 from kp_simulator import (
@@ -105,7 +107,7 @@ class FspGenerateRequest(AiOptions):
 class FspTalkRequest(FspGenerateRequest):
     scenario: FspScenario
     messages: List[FspMessage] = Field(min_length=1, max_length=80)
-    language: Literal["tr", "de"] = "tr"
+    language: Literal["tr", "de", "fa", "ar"] = "tr"
 
 class GenerateCaseExamRequest(AiOptions):
     topic: Optional[str] = "Klinik Acil Vaka"
@@ -144,6 +146,7 @@ class ChatMessageRequest(BaseModel):
     message: str
     doc_id: Optional[str] = None
     session_id: Optional[str] = "default"
+    language: Optional[str] = "tr"
     image_base64: Optional[str] = None
     image_mime_type: Optional[str] = "image/jpeg"
     images: Optional[List[dict]] = None
@@ -575,7 +578,7 @@ async def generate_quiz_endpoint(req: GenerateQuizRequest, current_user: dict = 
                 question_type=question_type,
                 language=language
             )
-            quiz_data = await call_gemini_api(prompt, api_key.strip(), model_name=model_name)
+            quiz_data = await call_gemini_api(prompt + language_note(language), api_key.strip(), model_name=model_name)
         except Exception as e:
             # API hatası olursa kullanıcıya açıkça bildir veya yedek soruya geç
             raise HTTPException(status_code=500, detail=f"Soru üretimi sırasında yapay zeka hatası: Provider request failed.")
@@ -782,6 +785,10 @@ def export_quiz_pdf(quiz_id: str, include_answers: bool = Query(True), current_u
         raise HTTPException(status_code=404, detail="Test bulunamadı.")
         
     try:
+        if any(has_arabic_script(q.get("question")) for q in quiz["questions"]):
+            return Response(rtl_pdf.quiz_pdf(quiz, include_answers), media_type="application/pdf",
+                            headers={"Content-Disposition": f"attachment; filename=Sinav_{quiz['id'][:8]}.pdf"})
+
         from reportlab.lib.pagesizes import A4
         from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, HRFlowable
         from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
@@ -928,6 +935,7 @@ async def chat_endpoint(req: ChatMessageRequest, current_user: dict = Depends(ge
     
     # 3. PDF ve Sınav bağlamını hazırla
     context_text = prepare_chat_context(doc_id=req.doc_id, user_message=user_msg, user_id=user_id)
+    context_text += language_note(req.language, "Die gesamte Antwort")
     
     # 4. API Anahtarı ve Model belirleme
     api_key = get_effective_api_key(user_id=user_id)
@@ -1256,7 +1264,8 @@ async def export_case_pdf_endpoint(req: dict = Body(...), current_user: dict = D
     
     try:
         case_data = req.get("case_data", req)
-        pdf_bytes = generate_4page_booklet_pdf(case_data)
+        is_rtl = has_arabic_script((case_data.get("turkish") or {}).get("patient_story"))
+        pdf_bytes = rtl_pdf.case_pdf(case_data) if is_rtl else generate_4page_booklet_pdf(case_data)
         return Response(
             content=pdf_bytes,
             media_type="application/pdf",

@@ -94,7 +94,7 @@ export default function AuthScreen({ onAuthenticated }) {
           <div>
             <label className="block text-xs font-medium text-slate-400 mb-1.5">Kullanıcı Adı</label>
             <div className="relative">
-              <User className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
+              <User className="w-4 h-4 text-slate-500 absolute start-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 required
@@ -102,7 +102,7 @@ export default function AuthScreen({ onAuthenticated }) {
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 placeholder="kullanici_adi"
-                className="w-full pl-9 pr-3 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm text-white focus:outline-none focus:border-indigo-500"
+                className="w-full ps-9 pe-3 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm text-white focus:outline-none focus:border-indigo-500"
               />
             </div>
           </div>
@@ -110,7 +110,7 @@ export default function AuthScreen({ onAuthenticated }) {
           <div>
             <label className="block text-xs font-medium text-slate-400 mb-1.5">Şifre</label>
             <div className="relative">
-              <Lock className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
+              <Lock className="w-4 h-4 text-slate-500 absolute start-3 top-1/2 -translate-y-1/2" />
               <input
                 type="password"
                 required
@@ -118,7 +118,7 @@ export default function AuthScreen({ onAuthenticated }) {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••"
-                className="w-full pl-9 pr-3 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm text-white focus:outline-none focus:border-indigo-500"
+                className="w-full ps-9 pe-3 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm text-white focus:outline-none focus:border-indigo-500"
               />
             </div>
           </div>

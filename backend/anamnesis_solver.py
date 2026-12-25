@@ -2,6 +2,7 @@ from __future__ import annotations
 import os
 import json
 from ai_client import call_ai_json
+from languages import language_note
 from typing import Dict, Any, Optional, List
 
 ANAMNESIS_PROMPT_TR = """Sen uzman bir tıp akademisyeni ve klinik vaka değerlendiricisisin.
@@ -112,6 +113,7 @@ async def solve_anamnesis_case(
     if anamnesis_text.strip():
         user_text += f"### GİRİLEN ANAMNEZ / VAKA METNİ:\n\"\"\"\n{anamnesis_text.strip()}\n\"\"\"\n\n"
     user_text += "Lütfen yukarıdaki görsel(leri) ve/veya vaka metnini birlikte ve kapsamlı şekilde analiz ederek JSON formatında çözümü hazırla."
+    user_text += language_note(language)
 
     if not images and image_base64:
         images = [{"base64": image_base64, "mime_type": image_mime_type or "image/jpeg"}]
@@ -222,4 +224,4 @@ Aşağıdaki klinik vaka analizini eksiksiz, anlaşılır ve Türk tıbbi termin
 Birebir aynı JSON şemasında Türkçe olarak saf JSON ver:
 """
 
-    return await call_ai_json(prompt, api_key, model_name, provider)
+    return await call_ai_json(prompt + language_note(target_language), api_key, model_name, provider)

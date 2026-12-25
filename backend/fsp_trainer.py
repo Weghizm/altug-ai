@@ -76,7 +76,9 @@ PARTS: Dict[str, Dict[str, Any]] = {
     },
 }
 
-FEEDBACK_LANGUAGE = {"tr": "Türkisch (deutsche Fachbegriffe und Beispielsätze bleiben deutsch)", "de": "einfaches Deutsch"}
+FEEDBACK_LANGUAGE = {"tr": "Türkisch (deutsche Fachbegriffe und Beispielsätze bleiben deutsch)", "de": "einfaches Deutsch",
+                     "fa": "Persisch/Farsi (deutsche Fachbegriffe und Beispielsätze bleiben deutsch)",
+                     "ar": "Hocharabisch (deutsche Fachbegriffe und Beispielsätze bleiben deutsch)"}
 
 
 def _strings(value: Any, limit: int = 8) -> List[str]:

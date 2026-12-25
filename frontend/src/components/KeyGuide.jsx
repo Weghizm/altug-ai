@@ -57,7 +57,7 @@ export default function KeyGuide({ provider, isDe, onUseGemini }) {
           ? 'Behandeln Sie den Schlüssel wie ein Passwort und geben Sie ihn nicht weiter. Keine echten Patientendaten eingeben.'
           : 'Anahtar şifre gibidir, kimseyle paylaşma. Yapay zekaya gerçek hasta bilgisi yazma.'}
         {!isGemini && (
-          <button type="button" onClick={onUseGemini} className="ml-1 font-semibold text-teal-300 hover:underline">
+          <button type="button" onClick={onUseGemini} className="ms-1 font-semibold text-teal-300 hover:underline">
             {isDe ? 'Einfacher für den Anfang: Google Gemini' : 'İlk kez alıyorsan Google Gemini daha kolay, ona geç'}
           </button>
         )}

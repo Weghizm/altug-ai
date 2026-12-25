@@ -25,6 +25,7 @@ def build_exam_sources(*args, **kwargs):
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 from pdf_processor import get_relevant_kp_context
+from languages import language_note
 from kp_curriculum import ORAL_KOMPETENZBEREICHE, PRACTICAL_DOMAINS, PRACTICAL_PHASES
 
 
@@ -288,7 +289,7 @@ async def generate_oral_case(
         "Schreibe alle Felder in professionellem, prüfungstauglichem Deutsch (Fachterminologie nach DGAI/RKI/ATA-OTA-APrV)."
         if language == "de"
         else "Tüm alanları (title, patient_vignette, vitals, prep_checklist, questions, hints, model_answer) akıcı Tıp Türkçesi ile yaz; önemli Almanca sınav terimlerini parantez içinde belirt (örn. Gerätecheck, Schweigepflicht)."
-    )
+    ) + language_note(language)
 
     prompt = f"""Du bist Vorsitzender der staatlichen Prüfungskommission für die ATA-Kenntnisprüfung (Regierungspräsidium Stuttgart, § 66 Nr. 1 / §§ 68-69 ATA-OTA-APrV).
 
@@ -439,7 +440,7 @@ async def evaluate_oral_exam(
         "Antworte auf Deutsch."
         if language == "de"
         else "Geri bildirimleri Türkçe yaz (Almanca tıbbi terimleri parantez içinde verebilirsin)."
-    )
+    ) + language_note(language, "Alle Rückmeldungen")
 
     prompt = f"""Du bist Fachprüfer der ATA-Kenntnisprüfung (Regierungspräsidium Stuttgart, § 68 ATA-OTA-APrV).
 Bewerte sowohl die einleitende FALLVORSTELLUNG (Fallzusammenfassung zu Prüfungsbeginn) als auch die Antworten auf die Leitfragen zum Fallbeispiel "{case_data.get('title', '')}".
@@ -521,7 +522,7 @@ async def generate_practical_scenario(
         "Schreibe alle Felder auf Deutsch nach DGAI/RKI/ATA-OTA-APrV-Standard."
         if language == "de"
         else "Tüm alanları akıcı Tıp Türkçesi ile yaz; Almanca klinik/cihaz/ilaç terimlerini parantez içinde belirt."
-    )
+    ) + language_note(language)
     urgency_text = (
         "NOTFALL / EILIGE INDIKATION (ggf. nicht nüchtern, RSI / besondere Kreislaufstabilisierung)"
         if urgency == "emergency"
@@ -637,7 +638,7 @@ async def evaluate_practical_exam(
         "Antworte auf Deutsch."
         if language == "de"
         else "Değerlendirmeyi Türkçe yaz (Almanca terimleri parantez içinde verebilirsin)."
-    )
+    ) + language_note(language, "Alle Rückmeldungen")
 
     prompt = f"""Du bist Fachprüfer der praktischen ATA-Kenntnisprüfung (Regierungspräsidium Stuttgart, § 68 ATA-OTA-APrV).
 Bewerte das praktische Vorgehen für die Situation "{scenario_data.get('op_title', '')}" ({scenario_data.get('domain_title', '')}).
@@ -1161,7 +1162,7 @@ Eingabe-JSON:
 Antworte AUSSCHLIESSLICH mit dem übersetzten reinen JSON-Objekt."""
 
     try:
-        translated = await _call_gemini_json(prompt, api_key=api_key, model_name=model_name, temperature=0.2, provider=provider)
+        translated = await _call_gemini_json(prompt + language_note(target_language), api_key=api_key, model_name=model_name, temperature=0.2, provider=provider)
         translated["case_id"] = case_data.get("case_id", translated.get("case_id"))
         translated["language"] = target_language
         translated["is_mock"] = False
@@ -1212,7 +1213,7 @@ Eingabe-JSON:
 Antworte AUSSCHLIESSLICH mit dem übersetzten reinen JSON-Objekt."""
 
     try:
-        translated = await _call_gemini_json(prompt, api_key=api_key, model_name=model_name, temperature=0.2, provider=provider)
+        translated = await _call_gemini_json(prompt + language_note(target_language), api_key=api_key, model_name=model_name, temperature=0.2, provider=provider)
         translated["scenario_id"] = scenario_data.get("scenario_id", translated.get("scenario_id"))
         translated["domain_id"] = scenario_data.get("domain_id", translated.get("domain_id"))
         translated["urgency"] = scenario_data.get("urgency", translated.get("urgency"))

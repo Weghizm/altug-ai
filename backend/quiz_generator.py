@@ -4,6 +4,7 @@ import re
 import httpx
 from typing import List, Dict, Any, Optional
 
+
 def generate_quiz_prompt(
     topic_title: str,
     context_text: str,

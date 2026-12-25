@@ -1,17 +1,19 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Camera, UploadCloud, X, Sparkles, Copy, Check, AlertCircle, Loader2, CheckCircle2, Activity, Lightbulb, Globe, Plus, Printer } from 'lucide-react';
 import { translations } from '../i18n';
+import { tx, txLines } from '../i18nRuntime';
 import { apiFetch } from '../api';
 
 export default function AnamnesisSolver({ lang: siteLang = 'tr', selectedDocId, aiPayload = {}, ensureKey = () => true }) {
   // Rapor açıkken kendi dilini korur; böylece çeviri sitenin geri kalanını etkilemez.
   const [lang, setLang] = useState(siteLang);
   const t = translations[lang] || translations.tr;
+  const otherLang = lang !== 'de' ? 'de' : siteLang === 'de' ? 'tr' : siteLang;
   
   const [anamnesisText, setAnamnesisText] = useState('');
   const [selectedImages, setSelectedImages] = useState([]); // [{ id, base64, mimeType, name }]
   const [analysisResult, setAnalysisResult] = useState(null);
-  const [cachedAnalyses, setCachedAnalyses] = useState({ tr: null, de: null });
+  const [cachedAnalyses, setCachedAnalyses] = useState({});
   const [isLoading, setIsLoading] = useState(false);
   const [isTranslating, setIsTranslating] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
@@ -73,7 +75,7 @@ export default function AnamnesisSolver({ lang: siteLang = 'tr', selectedDocId, 
     setErrorMessage('');
     setIsLoading(true);
     setAnalysisResult(null);
-    setCachedAnalyses({ tr: null, de: null });
+    setCachedAnalyses({});
 
     try {
       const res = await apiFetch('/api/solve-anamnesis', {
@@ -99,8 +101,7 @@ export default function AnamnesisSolver({ lang: siteLang = 'tr', selectedDocId, 
       if (data.analysis) {
         setAnalysisResult(data.analysis);
         setCachedAnalyses({
-          [lang]: data.analysis,
-          [lang === 'tr' ? 'de' : 'tr']: null
+          [lang]: data.analysis
         });
       }
     } catch (err) {
@@ -182,7 +183,7 @@ ${analysisResult.detailed_explanation}
 [KLİNİK NOT]:
 ${analysisResult.clinical_pearls}
 `;
-    navigator.clipboard.writeText(textToCopy);
+    navigator.clipboard.writeText(txLines(textToCopy));
     setIsCopied(true);
     setTimeout(() => setIsCopied(false), 2000);
   };
@@ -192,13 +193,13 @@ ${analysisResult.clinical_pearls}
       title: lang === 'de' ? 'Thoraxschmerz (STEMI)' : 'Akut Göğüs Ağrısı (STEMI)',
       text: lang === 'de' 
         ? '62-jähriger Patient stellt sich mit seit 45 Minuten bestehenden, stärksten retrosternalen Druckschmerzen mit Ausstrahlung in den linken Arm und Unterkiefer vor. Begleitsymptome: Kaltschweißigkeit, vegetative Übelkeit. Vorerkrankungen: Arterielle Hypertonie, Nikotinabusus 30 py.' 
-        : '62 yaşında erkek hasta, 45 dakika önce başlayan sol kola ve çeneye yayılan şiddetli retrosternal baskı tarzında göğüs ağrısı, soğuk terleme ve bulantı ile başvurdu. Özgeçmiş: HT, 30 paket/yıl sigara.'
+        : tx('62 yaşında erkek hasta, 45 dakika önce başlayan sol kola ve çeneye yayılan şiddetli retrosternal baskı tarzında göğüs ağrısı, soğuk terleme ve bulantı ile başvurdu. Özgeçmiş: HT, 30 paket/yıl sigara.')
     },
     {
       title: lang === 'de' ? 'Akute Dyspnoe (Pneumonie)' : 'Akut Nefes Darlığı & Ateş (Pnömoni)',
       text: lang === 'de'
         ? '71-jährige Patientin mit seit 3 Tagen zunehmendem produktivem Husten mit rötlich-braunem Sputum, Fieber (38.9°C) und atemabhängigen rechtsseitigen Flankenschmerzen. Vitalparameter: RR 95/60 mmHg, HF 108/min, AF 28/min, SpO2 89% unter Raumluft.'
-        : '71 yaşında kadın hasta, 3 gündür artan pürülan balgamlı öksürük, 38.9°C ateş ve sağ yan ağrısı ile getirildi. Vital: TA 95/60, Nabız 108/dk, Solunum 28/dk, SpO2 %89.'
+        : tx('71 yaşında kadın hasta, 3 gündür artan pürülan balgamlı öksürük, 38.9°C ateş ve sağ yan ağrısı ile getirildi. Vital: TA 95/60, Nabız 108/dk, Solunum 28/dk, SpO2 %89.')
     }
   ];
 
@@ -260,13 +261,13 @@ ${analysisResult.clinical_pearls}
                         className="w-full h-24 sm:h-28 object-cover cursor-pointer hover:scale-105 transition-transform"
                         onClick={() => setPreviewModalImg(img.base64)}
                       />
-                      <span className="absolute top-1.5 left-1.5 text-[10px] font-bold px-1.5 py-0.5 rounded bg-black/70 text-white backdrop-blur-sm">
+                      <span className="absolute top-1.5 start-1.5 text-[10px] font-bold px-1.5 py-0.5 rounded bg-black/70 text-white backdrop-blur-sm">
                         #{idx + 1}
                       </span>
                       <button
                         onClick={() => removeImage(img.id)}
                         title="Kaldır"
-                        className="absolute top-1.5 right-1.5 p-1 rounded-lg bg-rose-900/80 hover:bg-rose-800 text-white shadow-md transition-all"
+                        className="absolute top-1.5 end-1.5 p-1 rounded-lg bg-rose-900/80 hover:bg-rose-800 text-white shadow-md transition-all"
                       >
                         <X className="w-3.5 h-3.5" />
                       </button>
@@ -405,7 +406,7 @@ ${analysisResult.clinical_pearls}
             <div className="absolute inset-0 z-30 bg-slate-950/80 backdrop-blur-sm rounded-2xl flex flex-col items-center justify-center space-y-3 p-6 text-center">
               <Loader2 className="w-8 h-8 animate-spin text-teal-400" />
               <div className="text-sm font-bold text-slate-100">
-                {lang === 'tr' ? 'Vaka Almancaya (FSP / KP Formatına) Çevriliyor...' : 'Vaka Türkçeye Çevriliyor...'}
+                {lang !== 'de' ? 'Vaka Almancaya (FSP / KP Formatına) Çevriliyor...' : 'Vaka Türkçeye Çevriliyor...'}
               </div>
               <p className="text-xs text-slate-400 max-w-sm">
                 Tıbbi terminoloji, ön tanılar, ayırıcı tanılar ve tedavi planı hedef dile eksiksiz uyarlanıyor.
@@ -431,13 +432,13 @@ ${analysisResult.clinical_pearls}
                 
                 {/* Tek Tıkla Diğer Dile Çevir Butonu */}
                 <button
-                  onClick={() => handleTranslateTo(lang === 'tr' ? 'de' : 'tr')}
+                  onClick={() => handleTranslateTo(otherLang)}
                   disabled={isTranslating}
                   className="flex items-center space-x-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-teal-600/30 to-blue-600/30 border border-teal-500/40 hover:border-teal-400 text-teal-200 hover:text-white text-xs font-bold transition-all shadow-md active:scale-95"
                 >
                   <Globe className="w-3.5 h-3.5 text-teal-400" />
                   <span>
-                    {lang === 'tr' ? '🇩🇪 Almancaya Çevir (FSP/KP)' : '🇹🇷 Türkçeye Çevir'}
+                    {lang !== 'de' ? '🇩🇪 Almancaya Çevir (FSP/KP)' : '🇹🇷 Türkçeye Çevir'}
                   </span>
                 </button>
 
@@ -460,7 +461,7 @@ ${analysisResult.clinical_pearls}
                 <button
                   onClick={() => {
                     setAnalysisResult(null);
-                    setCachedAnalyses({ tr: null, de: null });
+                    setCachedAnalyses({});
                     setSelectedImages([]);
                     setAnamnesisText('');
                   }}
@@ -509,7 +510,7 @@ ${analysisResult.clinical_pearls}
                       <span className="w-2 h-2 rounded-full bg-blue-400" />
                       <span>{dd.diagnosis}</span>
                     </div>
-                    <p className="text-xs text-slate-400 leading-relaxed pl-3.5">
+                    <p className="text-xs text-slate-400 leading-relaxed ps-3.5">
                       {dd.distinction}
                     </p>
                   </div>
@@ -595,7 +596,7 @@ ${analysisResult.clinical_pearls}
             />
             <button
               onClick={() => setPreviewModalImg(null)}
-              className="absolute top-4 right-4 p-2 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-white shadow-lg"
+              className="absolute top-4 end-4 p-2 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-white shadow-lg"
             >
               <X className="w-5 h-5" />
             </button>

@@ -30,7 +30,7 @@ function Timer({ endsAt, stoppedAt, isDe }) {
   const left = Math.ceil((endsAt - (stoppedAt || now)) / 1000);
   return (
     <span className={`font-mono text-sm font-bold ${left < 0 ? 'text-rose-300' : left < 120 ? 'text-amber-300' : 'text-slate-200'}`}>
-      {clock(left)}{left < 0 && <span className="ml-1 font-sans text-[11px]">{isDe ? 'überzogen' : 'süre aşımı'}</span>}
+      {clock(left)}{left < 0 && <span className="ms-1 font-sans text-[11px]">{isDe ? 'überzogen' : 'süre aşımı'}</span>}
     </span>
   );
 }
@@ -123,7 +123,7 @@ function Result({ result, part, isDe }) {
           .map(([title, items]) => (
             <div key={title} className={CARD}>
               <h3 className="text-sm font-bold text-slate-100">{title}</h3>
-              <ul className="mt-2 list-disc space-y-1 pl-4 text-xs text-slate-300">{items.map((item, i) => <li key={i}>{item}</li>)}</ul>
+              <ul className="mt-2 list-disc space-y-1 ps-4 text-xs text-slate-300">{items.map((item, i) => <li key={i}>{item}</li>)}</ul>
             </div>
           ))}
       </div>
@@ -249,7 +249,7 @@ function PartPractice({ part, lang, aiPayload, ensureKey }) {
           </ul>
         )}
         <h3 className="mt-4 text-xs font-bold text-slate-200">{isDe ? 'Aufgaben' : 'Görevler'}</h3>
-        <ol lang="de" className="mt-1.5 list-decimal space-y-1 pl-4 text-xs text-slate-300">
+        <ol lang="de" className="mt-1.5 list-decimal space-y-1 ps-4 text-xs text-slate-300">
           {scenario.tasks.map((task, i) => <li key={i}>{task}</li>)}
         </ol>
         <details className="mt-4 text-xs">
@@ -291,7 +291,7 @@ function PartPractice({ part, lang, aiPayload, ensureKey }) {
                   <span className="whitespace-pre-wrap break-words">{m.text}</span>
                   {m.role === 'partner' && 'speechSynthesis' in window && (
                     <button type="button" onClick={() => speak(m.text)} aria-label={isDe ? 'Vorlesen' : 'Sesli oku'}
-                      className="ml-2 inline-flex align-middle text-slate-400 hover:text-white"><Volume2 className="w-4 h-4" /></button>
+                      className="ms-2 inline-flex align-middle text-slate-400 hover:text-white"><Volume2 className="w-4 h-4" /></button>
                   )}
                 </div>
               </li>
@@ -318,7 +318,7 @@ function PartPractice({ part, lang, aiPayload, ensureKey }) {
           {!result && (
             <div className="mt-2 flex flex-wrap items-center gap-2">
               {isWritten
-                ? <span className="mr-auto text-xs text-slate-400">{words} {isDe ? 'Wörter' : 'kelime'}</span>
+                ? <span className="me-auto text-xs text-slate-400">{words} {isDe ? 'Wörter' : 'kelime'}</span>
                 : (
                   <>
                     <button type="button" onClick={send} disabled={Boolean(busy) || !draft.trim()} className={PRIMARY}>
@@ -329,7 +329,7 @@ function PartPractice({ part, lang, aiPayload, ensureKey }) {
                   </>
                 )}
               <button type="button" onClick={finish} disabled={Boolean(busy) || !hasAnswer}
-                className={isWritten ? PRIMARY : `${SECONDARY} sm:ml-auto`}>
+                className={isWritten ? PRIMARY : `${SECONDARY} sm:ms-auto`}>
                 {busy === 'evaluate' && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                 {isDe ? 'Beenden und bewerten' : 'Bitir ve değerlendir'}
               </button>
@@ -366,7 +366,7 @@ export default function FspPractice({ lang, aiPayload, ensureKey }) {
         {EXAM_PARTS.map((part) => (
           <button key={part.id} type="button" aria-pressed={active === part.id}
             onClick={() => { setActive(part.id); setOpened((o) => ({ ...o, [part.id]: true })); }}
-            className={`rounded-xl border px-3 py-2.5 text-left ${active === part.id ? 'border-teal-500 bg-teal-500/10' : 'border-slate-800 bg-slate-900 hover:border-slate-600'}`}>
+            className={`rounded-xl border px-3 py-2.5 text-start ${active === part.id ? 'border-teal-500 bg-teal-500/10' : 'border-slate-800 bg-slate-900 hover:border-slate-600'}`}>
             <span className="block text-xs font-bold text-slate-100">{part.short} · {part.minutes} {isDe ? 'Min.' : 'dk'}</span>
             <span lang="de" className="mt-0.5 block text-[11px] text-slate-400">{part.name}</span>
           </button>

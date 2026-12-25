@@ -92,7 +92,7 @@ export default function AdminPanel({ onLogout }) {
           <h2 className="text-lg font-semibold">Üyeler</h2>
           {data.users.map(user => (
             <div key={user.id} className="flex flex-wrap items-center gap-2 border-t border-slate-800 pt-3">
-              <span className="mr-auto">{user.username} · {user.role} · {user.status}</span>
+              <span className="me-auto">{user.username} · {user.role} · {user.status}</span>
               {user.role !== 'admin' && <>
                 <select disabled={busy} value={user.status} aria-label={user.username + ' durumu'}
                   className="bg-slate-800 rounded p-2" onChange={e => update(user.id, { status: e.target.value })}>

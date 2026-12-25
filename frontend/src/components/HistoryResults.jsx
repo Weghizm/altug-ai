@@ -1,5 +1,6 @@
 import React from 'react';
 import { History, Award, CheckCircle2, Clock, Calendar, ChevronRight, BarChart2 } from 'lucide-react';
+import { dateLocale } from '../i18nRuntime';
 
 export default function HistoryResults({ results, onSelectResult }) {
   if (!results || results.length === 0) {
@@ -45,7 +46,7 @@ export default function HistoryResults({ results, onSelectResult }) {
       {/* Sınav Geçmişi Listesi */}
       <div className="space-y-3">
         {results.map((res) => {
-          const dateStr = new Date(res.completed_at).toLocaleDateString('tr-TR', {
+          const dateStr = new Date(res.completed_at).toLocaleDateString(dateLocale(), {
             day: 'numeric',
             month: 'short',
             year: 'numeric',

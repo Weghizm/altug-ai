@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { CheckCircle2, ExternalLink, Loader2, Trash2, X, XCircle } from 'lucide-react';
 import { PROVIDERS } from '../aiSettings';
 import KeyGuide from './KeyGuide';
+import { tx } from '../i18nRuntime';
 
 const RESULTS = {
   tr: {
@@ -72,7 +73,7 @@ export default function AiSettingsPanel({ ai, lang, onClose, onSave }) {
   };
 
   const handleDelete = () => {
-    if (!window.confirm(isDe ? 'Gespeicherten Schlüssel löschen?' : 'Kayıtlı anahtar silinsin mi?')) return;
+    if (!window.confirm(tx(isDe ? 'Gespeicherten Schlüssel löschen?' : 'Kayıtlı anahtar silinsin mi?'))) return;
     run('delete', async () => {
       await ai.deleteKey();
       setRemember(false);

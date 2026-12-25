@@ -53,7 +53,7 @@ export default function QuizConfig({
           <button
             type="button"
             onClick={() => setQuestionType('mcq')}
-            className={`p-3 rounded-xl text-left border transition-all ${
+            className={`p-3 rounded-xl text-start border transition-all ${
               questionType === 'mcq'
                 ? 'bg-blue-600/20 border-blue-500 text-blue-200 ring-1 ring-blue-500/40 shadow-sm'
                 : 'bg-slate-950/60 border-slate-800 text-slate-400 hover:bg-slate-800/50'
@@ -69,7 +69,7 @@ export default function QuizConfig({
           <button
             type="button"
             onClick={() => setQuestionType('classic')}
-            className={`p-3 rounded-xl text-left border transition-all ${
+            className={`p-3 rounded-xl text-start border transition-all ${
               questionType === 'classic'
                 ? 'bg-teal-600/20 border-teal-500 text-teal-200 ring-1 ring-teal-500/40 shadow-sm'
                 : 'bg-slate-950/60 border-slate-800 text-slate-400 hover:bg-slate-800/50'
@@ -120,7 +120,7 @@ export default function QuizConfig({
                 key={opt.id}
                 type="button"
                 onClick={() => setDifficulty(opt.id)}
-                className={`p-3 rounded-xl text-left border transition-all ${
+                className={`p-3 rounded-xl text-start border transition-all ${
                   isSelected
                     ? `bg-slate-800/90 ${opt.color} shadow-sm ring-1 ring-blue-500/40`
                     : 'bg-slate-950/60 border-slate-800/80 text-slate-400 hover:bg-slate-800/50'

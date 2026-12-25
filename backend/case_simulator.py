@@ -3,6 +3,7 @@ import json
 import uuid
 from typing import Dict, Any, List, Optional
 from ai_client import AiError, call_ai_json, is_gemini
+from languages import RTL_NAMES, has_arabic_script, language_note
 from db import get_documents, get_document_by_id
 from pdf_processor import get_topic_content
 
@@ -111,7 +112,7 @@ async def translate_case_exam(
     Klinik vaka sınavını (başlık, hasta hikayesi, vital bulgular, epikriz ve 12 soruyu)
     Almanca veya Türkçeye eksiksiz ve tıp terminolojisine uygun olarak çevirir ve senkronize eder.
     """
-    is_tr = target_language.lower() == "tr"
+    is_tr = target_language.lower() != "de"  # fa/ar da "turkish" alanında tutulur
     source_obj = case_data.get("german" if is_tr else "turkish") or case_data
     
     if is_tr:
@@ -177,7 +178,7 @@ Aşağıda verilen Alman Anestezi Teknikeri (ATA) Kenntnisprüfung sınav vakas�
 \"\"\"
 """
 
-    trans_obj = await call_ai_json(prompt, api_key, model_name, provider)
+    trans_obj = await call_ai_json(prompt + language_note(target_language), api_key, model_name, provider)
     if source_obj.get("questions") and not trans_obj.get("questions"):
         raise AiError("bad_output")
 
@@ -243,7 +244,7 @@ Konu / Başlık: {topic}
         user_text += "\nLütfen verilen bu PDF kaynaklarındaki (birden fazla kitap varsa her birinden faydalanıp harmanlayarak) klinik, anestezik ve cerrahi bilgilere dayanarak 4 sayfalık iki dilli (Almanca ve Türkçe) klinik vaka JSON dosyasını oluştur."
         user_text += "\n\nKRİTİK VE ZORUNLU KURAL: Kaynak PDF kitapları Almanca dilinde olsa dahi, çıktıda yer alan 'turkish' nesnesi içindeki vaka başlığı (title), hasta öyküsü (patient_story), muayene ve vital bulgular (vital_and_findings), epikriz özeti (anamnesis_summary) ve 12 sorunun tamamı ile ideal hekim cevaplarının TAMAMINI %100 AKICI, KUSURSUZ VE ANLAŞILIR TÜRKÇEYE ÇEVİREREK üret. 'turkish' alanı içinde ASLA Almanca soru veya Almanca cümle bırakma!"
 
-    user_text += "\n" + variety_instruction
+    user_text += "\n" + variety_instruction + language_note(language, "Alle Texte im Objekt 'turkish' (der Schlüsselname bleibt 'turkish')")
 
     # Diğer sağlayıcıların çıktı sınırı iki dili tek yanıtta kaldırmıyor: önce Almanca, sonra çeviri.
     if not is_gemini(api_key, provider):
@@ -271,14 +272,16 @@ Konu / Başlık: {topic}
         sample_text = (tr_obj.get("patient_story", "") + " " + " ".join(q.get("question", "") for q in tr_questions[:3])).lower()
         german_patterns = ["welche", "beschreiben sie", "erklären sie", "der patient", "die patientin", "untersuchung", "frage "]
         g_count = sum(1 for p in german_patterns if p in sample_text)
-        if g_count >= 2 and not any(w in sample_text for w in ["hasta", "hastanın", "nedir", "açıklayınız", "belirtiniz", "yönetimi", "nelerdir"]):
+        if language in RTL_NAMES:
+            needs_tr_repair = not has_arabic_script(sample_text)
+        elif g_count >= 2 and not any(w in sample_text for w in ["hasta", "hastanın", "nedir", "açıklayınız", "belirtiniz", "yönetimi", "nelerdir"]):
             needs_tr_repair = True
 
     if needs_tr_repair and result.get("german") and api_key:
         try:
             repaired_case = await translate_case_exam(
                 case_data=result,
-                target_language="tr",
+                target_language=language if language in RTL_NAMES else "tr",
                 api_key=api_key,
                 model_name=model_name,
                 provider=provider
@@ -482,7 +485,7 @@ Yanıtını SADECE aşağıdaki saf JSON formatında ver:
 }
 """
 
-    result = await call_ai_json(eval_prompt, api_key, model_name, provider, images=images, timeout=150.0)
+    result = await call_ai_json(eval_prompt + language_note(language, "Alle Rückmeldungen"), api_key, model_name, provider, images=images, timeout=150.0)
     # Puansız veya eksik yanıt 0 puan olarak kaydedilmesin.
     if not isinstance(result.get("total_score"), (int, float)) or not result.get("evaluations"):
         raise AiError("bad_output")

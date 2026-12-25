@@ -134,14 +134,14 @@ export default function QuizPlayer({ quiz, onSubmitQuiz, onCancel }) {
               >
                 {idx + 1}
                 {isFlagged && (
-                  <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-amber-400 ring-2 ring-slate-900" />
+                  <span className="absolute -top-1 -end-1 w-2 h-2 rounded-full bg-amber-400 ring-2 ring-slate-900" />
                 )}
               </button>
             );
           })}
         </div>
 
-        <div className="text-xs text-slate-400 shrink-0 pl-2">
+        <div className="text-xs text-slate-400 shrink-0 ps-2">
           <span className="text-teal-400 font-semibold">{answeredCount}</span> / {totalQuestions} Cevaplandı
         </div>
       </div>
@@ -175,7 +175,7 @@ export default function QuizPlayer({ quiz, onSubmitQuiz, onCancel }) {
               <p className="text-xs text-slate-400">Model cevapla karşılaştırıp kendi yanıtınızı değerlendirin.</p>
               {[true, false].map(correct => (
                 <button key={String(correct)} type="button" disabled={!userAnswers[currentQ.id]?.text?.trim()}
-                  className={`mr-2 px-3 py-2 rounded-lg border ${userAnswers[currentQ.id]?.correct === correct ? 'bg-blue-600 text-white' : 'border-slate-700 text-slate-300'}`}
+                  className={`me-2 px-3 py-2 rounded-lg border ${userAnswers[currentQ.id]?.correct === correct ? 'bg-blue-600 text-white' : 'border-slate-700 text-slate-300'}`}
                   onClick={() => setUserAnswers(prev => ({ ...prev, [currentQ.id]: { ...prev[currentQ.id], correct } }))}>
                   {correct ? 'Yeterli' : 'Geliştirilmeli'}
                 </button>

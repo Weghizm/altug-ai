@@ -49,18 +49,18 @@ export default function TopicSelector({ topics, selectedTopicIds, onToggleTopic,
 
       {/* Arama Çubuğu */}
       <div className="relative">
-        <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+        <Search className="w-4 h-4 text-slate-400 absolute start-3.5 top-1/2 -translate-y-1/2" />
         <input
           type="text"
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
           placeholder="Konu başlıklarında ara (örn: Kardiyoloji, Anatomi, Farmakoloji, Enfeksiyon...)"
-          className="w-full bg-slate-950/80 border border-slate-700/80 rounded-xl pl-10 pr-4 py-2 text-sm text-slate-200 placeholder-slate-500 focus:outline-none focus:border-blue-500 transition-colors"
+          className="w-full bg-slate-950/80 border border-slate-700/80 rounded-xl ps-10 pe-4 py-2 text-sm text-slate-200 placeholder-slate-500 focus:outline-none focus:border-blue-500 transition-colors"
         />
       </div>
 
       {/* Konu Listesi */}
-      <div className="max-h-72 overflow-y-auto space-y-2 pr-1">
+      <div className="max-h-72 overflow-y-auto space-y-2 pe-1">
         {filteredTopics.length === 0 ? (
           <div className="p-6 text-center text-slate-500 text-sm">
             {searchQuery ? 'Aramanıza uygun konu başlığı bulunamadı.' : 'Bu belgede henüz konu başlığı bulunamadı.'}
@@ -78,7 +78,7 @@ export default function TopicSelector({ topics, selectedTopicIds, onToggleTopic,
                     : 'bg-slate-950/40 border-slate-800/80 hover:border-slate-700 hover:bg-slate-800/40'
                 }`}
               >
-                <div className="flex items-center space-x-3 min-w-0 pr-2">
+                <div className="flex items-center space-x-3 min-w-0 pe-2">
                   <div className={`shrink-0 transition-colors ${isSelected ? 'text-blue-400' : 'text-slate-600 group-hover:text-slate-400'}`}>
                     {isSelected ? <CheckSquare className="w-5 h-5" /> : <Square className="w-5 h-5" />}
                   </div>
@@ -135,7 +135,7 @@ export default function TopicSelector({ topics, selectedTopicIds, onToggleTopic,
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-slate-900 border border-slate-700 rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4">
             <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-              <h4 className="font-semibold text-slate-200 text-sm truncate pr-2">{previewTopic.title}</h4>
+              <h4 className="font-semibold text-slate-200 text-sm truncate pe-2">{previewTopic.title}</h4>
               <button
                 onClick={() => setPreviewTopic(null)}
                 className="text-slate-400 hover:text-white text-xs px-2 py-1 rounded bg-slate-800"

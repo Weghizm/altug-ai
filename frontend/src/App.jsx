@@ -17,9 +17,14 @@ import { translations } from './i18n';
 import { restoreDeviceKeys } from './aiSettings';
 import { deleteDeviceBook, saveDeviceBook, syncDeviceBooks, usesDeviceBooks } from './deviceBooks';
 import { apiFetch, getAuthToken, getAuthUser, setAuthUser, clearAuthSession, startGuestSession } from './api';
+import { loadLanguage, tx } from './i18nRuntime';
 
-export default function App() {
-  const [lang, setLang] = useState('tr'); // 'tr' | 'de'
+export default function App({ initialLang = 'tr' }) {
+  const [lang, setLang] = useState(initialLang); // 'tr' | 'de' | 'fa' | 'ar'
+  const changeLang = (next) => loadLanguage(next).then(
+    () => setLang(next),
+    () => setErrorMessage('Dil yüklenemedi. Bağlantınızı kontrol edip tekrar deneyin.'),
+  );
   const t = translations[lang] || translations.tr;
 
   const [currentUser, setCurrentUser] = useState(() => getAuthUser());
@@ -222,7 +227,7 @@ export default function App() {
   };
 
   const handleDeleteDoc = async (docId) => {
-    if (!window.confirm('Bu belgeyi silmek istediğinize emin misiniz?')) return;
+    if (!window.confirm(tx('Bu belgeyi silmek istediğinize emin misiniz?'))) return;
     try {
       const response = await apiFetch(`/api/documents/${docId}`, { method: 'DELETE' });
       if (!response.ok) throw new Error('Document deletion failed');
@@ -325,7 +330,7 @@ export default function App() {
   };
 
   const handleDeleteQuiz = async (quizId) => {
-    if (!window.confirm('Bu testi silmek istediğinize emin misiniz?')) return;
+    if (!window.confirm(tx('Bu testi silmek istediğinize emin misiniz?'))) return;
     try {
       await apiFetch(`/api/quizzes/${quizId}`, { method: 'DELETE' });
       setQuizzes((prev) => prev.filter((q) => q.id !== quizId));
@@ -399,7 +404,7 @@ export default function App() {
         hasApiKey={settings?.has_api_key}
         onOpenSettings={() => setIsSettingsOpen(true)}
         lang={lang}
-        setLang={setLang}
+        setLang={changeLang}
         currentUser={currentUser}
         onLogout={handleLogout}
       />
@@ -576,6 +581,7 @@ export default function App() {
         {/* 3. SEKME: AI SOHBET & ÖZET ASİSTANI */}
         {activeTab === 'chat' && (
           <AiChat
+            lang={lang}
             documents={documents}
             selectedDocId={selectedDocId}
             onSelectDoc={setSelectedDocId}

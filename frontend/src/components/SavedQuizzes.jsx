@@ -1,6 +1,7 @@
 import React from 'react';
 import { FileText, Play, Download, Trash2, Calendar, Award, Layers } from 'lucide-react';
 import { downloadAuthorizedPdf } from '../api';
+import { dateLocale } from '../i18nRuntime';
 
 export default function SavedQuizzes({ quizzes, onPlayQuiz, onDeleteQuiz }) {
   if (!quizzes || quizzes.length === 0) {
@@ -27,7 +28,7 @@ export default function SavedQuizzes({ quizzes, onPlayQuiz, onDeleteQuiz }) {
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {quizzes.map((quiz) => {
-          const dateStr = new Date(quiz.created_at).toLocaleDateString('tr-TR', {
+          const dateStr = new Date(quiz.created_at).toLocaleDateString(dateLocale(), {
             day: 'numeric',
             month: 'short',
             year: 'numeric',

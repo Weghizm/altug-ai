@@ -362,7 +362,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
                     <summary className="cursor-pointer rounded-xl border border-slate-700 px-3 py-2 text-xs">
                       {isDe ? 'Lehrbücher' : 'Kitaplar'} ({docIds.length})
                     </summary>
-                    <div className="absolute right-0 z-20 mt-2 max-h-72 w-72 overflow-auto rounded-xl border border-slate-700 bg-slate-950 p-3">
+                    <div className="absolute end-0 z-20 mt-2 max-h-72 w-72 overflow-auto rounded-xl border border-slate-700 bg-slate-950 p-3">
                       <p className="mb-2 text-xs text-slate-400">{isDe ? 'Bis zu 5 Quellen wählen' : 'En fazla 5 kaynak seçin'}</p>
                       {documents.map(d => (
                         <label key={d.id} className="flex items-start gap-2 py-1 text-xs">
@@ -386,7 +386,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
                   className="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-200 font-semibold disabled:opacity-50"
                 >
                   <option value="de">Deutsch</option>
-                  <option value="tr">Türkçe</option>
+                  <option value={isDe ? 'tr' : lang}>Türkçe</option>
                 </select>
               </>
             )}
@@ -1149,7 +1149,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
                     <button
                       key={ph.phase_id}
                       onClick={() => setActivePhaseIdx(idx)}
-                      className={`p-2.5 rounded-xl border text-left transition-all ${
+                      className={`p-2.5 rounded-xl border text-start transition-all ${
                         activePhaseIdx === idx
                           ? 'bg-indigo-600/25 border-indigo-500 text-indigo-200'
                           : hasInput

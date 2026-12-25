@@ -1,6 +1,7 @@
 import React, { useState, useRef } from 'react';
 import { UploadCloud, FileText, Trash2, CheckCircle, AlertCircle, Loader2, Sparkles, BookOpen } from 'lucide-react';
 import { apiFetch } from '../api';
+import { dateLocale } from '../i18nRuntime';
 
 export default function PdfUploader({ documents, selectedDocId, onSelectDoc, onUploadSuccess, onDeleteDoc, keptOnDevice }) {
   const [isDragging, setIsDragging] = useState(false);
@@ -211,7 +212,7 @@ export default function PdfUploader({ documents, selectedDocId, onSelectDoc, onU
 
                   <div className="mt-4 pt-3 border-t border-slate-800/80 flex items-center justify-between text-xs">
                     <span className="text-slate-500">
-                      {new Date(doc.uploaded_at).toLocaleDateString('tr-TR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
+                      {new Date(doc.uploaded_at).toLocaleDateString(dateLocale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
                     </span>
                     {isSelected ? (
                       <span className="flex items-center space-x-1 text-blue-400 font-medium">

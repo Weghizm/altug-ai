@@ -22,16 +22,16 @@ function SourceLinks({ ids }) {
 function ScoreTable({ title, table, isDe }) {
   return (
     <table className="w-full text-xs">
-      <caption className="pb-2 text-left font-bold text-slate-200">{title}</caption>
+      <caption className="pb-2 text-start font-bold text-slate-200">{title}</caption>
       <tbody lang="de" className="divide-y divide-slate-800 text-slate-300">
         {table.rows.map(([name, points]) => (
-          <tr key={name}><td className="py-1.5 pr-3">{name}</td><td className="py-1.5 text-right font-semibold">{points}</td></tr>
+          <tr key={name}><td className="py-1.5 pe-3">{name}</td><td className="py-1.5 text-end font-semibold">{points}</td></tr>
         ))}
       </tbody>
       <tfoot>
         <tr className="border-t border-slate-600 font-bold text-slate-100">
-          <td className="py-2 pr-3">{isDe ? `Bestanden ab ${table.pass}` : `Geçme sınırı ${table.pass}`}</td>
-          <td className="py-2 text-right">{table.total}</td>
+          <td className="py-2 pe-3">{isDe ? `Bestanden ab ${table.pass}` : `Geçme sınırı ${table.pass}`}</td>
+          <td className="py-2 text-end">{table.total}</td>
         </tr>
       </tfoot>
     </table>
@@ -92,7 +92,7 @@ function Notice({ label, items }) {
       </button>
       {open && (
         <div id="fsp-notice" role="tooltip" className="absolute inset-x-0 top-full z-20 mt-2 rounded-xl border border-amber-500/40 bg-slate-950 p-3 shadow-xl">
-          <ul className="list-disc space-y-1.5 pl-4 text-xs font-normal leading-relaxed text-slate-200">
+          <ul className="list-disc space-y-1.5 ps-4 text-xs font-normal leading-relaxed text-slate-200">
             {items.map((item) => <li key={item}>{item}</li>)}
           </ul>
         </div>
@@ -162,7 +162,7 @@ function ExamInfo({ isDe, onPractice }) {
           return (
             <section key={section.title[1]} className={CARD}>
               <h2 className={HEADING}>{pick(section.title)}</h2>
-              <List className={`mt-3 space-y-2 pl-4 text-xs leading-relaxed text-slate-300 ${section.steps ? 'list-decimal' : 'list-disc'}`}>
+              <List className={`mt-3 space-y-2 ps-4 text-xs leading-relaxed text-slate-300 ${section.steps ? 'list-decimal' : 'list-disc'}`}>
                 {section.items.map((item) => <li key={item[1]} className="break-words">{pick(item)}</li>)}
               </List>
               <SourceLinks ids={section.sources} />

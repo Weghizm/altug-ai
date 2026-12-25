@@ -59,7 +59,7 @@ export default function QuizResult({ result, onRetake, onNewQuiz }) {
       {/* Karne Kartı */}
       <div className="bg-gradient-to-b from-slate-900 via-slate-900/90 to-slate-950 border border-slate-800 rounded-3xl p-6 sm:p-8 shadow-2xl relative overflow-hidden">
         
-        <div className="absolute top-0 right-0 w-96 h-96 bg-blue-600/10 rounded-full blur-3xl pointer-events-none -mr-20 -mt-20" />
+        <div className="absolute top-0 end-0 w-96 h-96 bg-blue-600/10 rounded-full blur-3xl pointer-events-none -me-20 -mt-20" />
         
         <div className="flex flex-col md:flex-row items-center justify-between gap-6 border-b border-slate-800/80 pb-6 relative z-10">
           <div>
@@ -245,7 +245,7 @@ export default function QuizResult({ result, onRetake, onNewQuiz }) {
                   <div className="mt-4 pt-4 border-t border-slate-800/80 space-y-3">
                     
                     {/* Şıklar */}
-                    <div className="space-y-1.5 pl-8">
+                    <div className="space-y-1.5 ps-8">
                       {item.self_assessed && (
                         <div className="space-y-2 text-sm text-slate-300">
                           <p><b>Öz değerlendirme</b></p>
@@ -284,7 +284,7 @@ export default function QuizResult({ result, onRetake, onNewQuiz }) {
 
                     {/* Detaylı Açıklama / Çözüm */}
                     {item.explanation && (
-                      <div className="pl-8 pt-2">
+                      <div className="ps-8 pt-2">
                         <div className="p-3.5 rounded-xl bg-teal-950/20 border border-teal-800/40 text-xs text-teal-100/90 space-y-1.5">
                           <div className="flex items-center space-x-1.5 font-bold text-teal-400">
                             <Lightbulb className="w-3.5 h-3.5" />

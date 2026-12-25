@@ -1,36 +1,10 @@
-import React, { useState, useEffect } from 'react';
-import { BookOpen, FileText, Settings, Sparkles, MessageSquare, Stethoscope, Smartphone, Award, LogOut, User, ShieldCheck } from 'lucide-react';
+import React from 'react';
+import { BookOpen, FileText, Settings, Sparkles, MessageSquare, Stethoscope, Globe, Award, LogOut, User, ShieldCheck } from 'lucide-react';
 import { translations } from '../i18n';
+import { LANGUAGES } from '../i18nRuntime';
 
 export default function Navbar({ activeTab, setActiveTab, hasApiKey, onOpenSettings, lang = 'tr', setLang, currentUser, onLogout }) {
   const t = translations[lang] || translations.tr;
-  const [deferredPrompt, setDeferredPrompt] = useState(null);
-  const [showInstallBtn, setShowInstallBtn] = useState(false);
-
-  useEffect(() => {
-    const handler = (e) => {
-      e.preventDefault();
-      setDeferredPrompt(e);
-      setShowInstallBtn(true);
-    };
-    window.addEventListener('beforeinstallprompt', handler);
-    return () => window.removeEventListener('beforeinstallprompt', handler);
-  }, []);
-
-  const handleInstallClick = async () => {
-    if (!deferredPrompt) {
-      alert(lang === 'de'
-        ? 'Tippen Sie im Browser-Menü auf "Zum Home-Bildschirm hinzufügen", um die App zu installieren.'
-        : 'iPhone/Safari kullanıyorsanız: "Paylaş" [↑] simgesine tıklayıp "Ana Ekrana Ekle"yi seçin. Android kullanıyorsanız tarayıcı menüsünden "Uygulamayı Yükle"yi seçin.');
-      return;
-    }
-    deferredPrompt.prompt();
-    const { outcome } = await deferredPrompt.userChoice;
-    if (outcome === 'accepted') {
-      setShowInstallBtn(false);
-    }
-    setDeferredPrompt(null);
-  };
 
   const navItems = [
     { id: 'kp', label: lang === 'de' ? 'Prüfungen' : 'Sınavlar', icon: Award },
@@ -81,40 +55,23 @@ export default function Navbar({ activeTab, setActiveTab, hasApiKey, onOpenSetti
             })}
           </nav>
 
-          {/* Sağ Kontroller: Mobil Yükle + Dil + Ayarlar */}
+          {/* Sağ Kontroller: Dil + Ayarlar */}
           <div className="flex items-center space-x-2">
             
-            {/* PWA / Mobil Yükle Butonu */}
-            <button
-              onClick={handleInstallClick}
-              title={lang === 'de' ? 'App auf Smartphone installieren' : 'Uygulamayı Telefona Yükle'}
-              className="flex items-center space-x-1 px-2.5 py-1.5 rounded-xl bg-purple-500/10 border border-purple-500/30 hover:bg-purple-500/20 text-purple-300 text-xs font-bold transition-all shadow-sm"
-            >
-              <Smartphone className="w-3.5 h-3.5 text-purple-400" />
-              <span className="hidden sm:inline">{lang === 'de' ? 'App Installieren' : 'Uygulama Yükle'}</span>
-            </button>
-
             {/* Dil Değiştirici */}
-            <div className="flex items-center space-x-0.5 bg-slate-950 border border-slate-800 p-0.5 rounded-xl">
-              <button
-                onClick={() => setLang('tr')}
-                title="Türkçe"
-                className={`px-2 py-1 rounded-lg text-xs font-bold transition-all ${
-                  lang === 'tr' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-400 hover:text-white'
-                }`}
+            <label className="flex items-center gap-1.5 bg-slate-950 border border-slate-800 hover:border-slate-600 ps-2.5 pe-1 py-1 rounded-xl transition-colors">
+              <Globe className="w-3.5 h-3.5 shrink-0 text-teal-400" />
+              <select
+                value={lang}
+                onChange={(e) => setLang(e.target.value)}
+                aria-label={lang === 'de' ? 'Sprache' : 'Dil'}
+                className="bg-slate-950 text-slate-200 text-xs font-semibold py-0.5 focus:outline-none cursor-pointer"
               >
-                TR
-              </button>
-              <button
-                onClick={() => setLang('de')}
-                title="Deutsch (FSP / KP)"
-                className={`px-2 py-1 rounded-lg text-xs font-bold transition-all ${
-                  lang === 'de' ? 'bg-teal-600 text-white shadow-sm' : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                DE
-              </button>
-            </div>
+                {LANGUAGES.map((l) => (
+                  <option key={l.id} value={l.id} lang={l.id} translate="no">{l.name}</option>
+                ))}
+              </select>
+            </label>
 
             {/* Ayarlar Butonu */}
             <button
@@ -130,7 +87,7 @@ export default function Navbar({ activeTab, setActiveTab, hasApiKey, onOpenSetti
             </button>
 
             {currentUser && currentUser.role !== 'guest' && (
-              <div className="flex items-center space-x-1.5 pl-1">
+              <div className="flex items-center space-x-1.5 ps-1">
                 <span className="hidden lg:inline-flex items-center space-x-1 px-2.5 py-1.5 rounded-xl bg-slate-800/80 border border-slate-700 text-xs text-slate-300">
                   <User className="w-3.5 h-3.5 text-indigo-400" />
                   <span>{currentUser.username}</span>
@@ -150,7 +107,7 @@ export default function Navbar({ activeTab, setActiveTab, hasApiKey, onOpenSetti
       </header>
 
       {/* MOBİL ALT NAVİGASYON BARI (Telefonlarda başparmakla kolay geçiş) */}
-      <div className="md:hidden no-print fixed bottom-0 left-0 right-0 z-50 bg-slate-950/95 backdrop-blur-xl border-t border-slate-800 px-2 py-1.5 flex items-center justify-around">
+      <div className="md:hidden no-print fixed bottom-0 start-0 end-0 z-50 bg-slate-950/95 backdrop-blur-xl border-t border-slate-800 px-2 py-1.5 flex items-center justify-around">
         {navItems.map((item) => {
           const Icon = item.icon;
           const isActive = activeTab === item.id;
@@ -165,7 +122,7 @@ export default function Navbar({ activeTab, setActiveTab, hasApiKey, onOpenSetti
               }`}
             >
               <Icon className="w-5 h-5 mb-0.5" />
-              <span className="text-[10px] leading-none truncate max-w-[65px]">{item.label}</span>
+              <span className="text-[10px] leading-tight truncate max-w-[65px]">{item.label}</span>
             </button>
           );
         })}

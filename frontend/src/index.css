@@ -6,6 +6,20 @@
   }
 }
 
+/* Sağdan sola diller (Farsça, Arapça). Almanca sınav metinleri kendi yönünde kalır. */
+[dir='rtl'] body {
+  font-family: 'Segoe UI', Tahoma, 'Noto Sans Arabic', 'Geeza Pro', ui-sans-serif, system-ui, sans-serif;
+}
+[dir='rtl'] * {
+  letter-spacing: 0 !important; /* Harf aralığı bitişik yazıyı koparır. */
+}
+[dir='rtl'] :is(p, li, h1, h2, h3, h4, h5, td, th, label, span, div, button, summary, input, textarea):not(:has(> span)) {
+  unicode-bidi: plaintext;
+}
+[dir='rtl'] :is(.lucide-chevron-right, .lucide-chevron-left, .lucide-arrow-right) {
+  transform: scaleX(-1);
+}
+
 /* Custom Scrollbar */
 ::-webkit-scrollbar {
   width: 8px;
