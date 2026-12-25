@@ -815,4 +815,5 @@ export default {
   "İsteğe bağlı": "اختياري",
   "Hangi bölüm ne işe yarar?": "ما فائدة كل قسم؟",
   "Nasıl kullanılır?": "كيفية الاستخدام",
+  "Zorunlu": "إلزامي",
 };

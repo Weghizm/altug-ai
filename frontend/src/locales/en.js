@@ -799,4 +799,5 @@ export default {
   "İsteğe bağlı": "Optional",
   "Hangi bölüm ne işe yarar?": "What is each section for?",
   "Nasıl kullanılır?": "How to use",
+  "Zorunlu": "Required",
 };

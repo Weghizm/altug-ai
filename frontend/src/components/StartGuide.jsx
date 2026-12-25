@@ -21,6 +21,7 @@ export default function StartGuide({ isDe, done, onKey, onBescheid, onBooks, onS
   const steps = [
     {
       done: done.key,
+      required: true,
       title: isDe ? 'API-Schlüssel hinzufügen' : 'API anahtarını ekle',
       text: isDe
         ? 'Damit erstellt und bewertet die KI deine Prüfungen. Bei Gemini gibt es ein kostenloses Kontingent. Wir zeigen dir, wie du den Schlüssel bekommst.'
@@ -104,6 +105,7 @@ export default function StartGuide({ isDe, done, onKey, onBescheid, onBooks, onS
             </span>
             <div className="min-w-0 flex flex-col items-start flex-1">
               <h3 className="text-sm font-bold text-slate-100 leading-snug">{step.title}</h3>
+              {step.required && <span className="mt-0.5 text-[11px] font-bold text-amber-300">{isDe ? 'Erforderlich' : 'Zorunlu'}</span>}
               {step.optional && <span className="mt-0.5 text-[11px] text-slate-500">{isDe ? 'Freiwillig' : 'İsteğe bağlı'}</span>}
               <p className="mt-1 mb-3 text-xs leading-relaxed text-slate-400">{step.text}</p>
               {!step.done && (
