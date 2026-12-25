@@ -1,14 +1,16 @@
-"""Site dilleri. Farsça ve Arapça, Türkçe istemin sonuna eklenen kısa bir dil talimatıyla üretilir."""
+"""Site dilleri. İngilizce, Farsça ve Arapça, Türkçe istemin sonuna eklenen kısa bir dil talimatıyla üretilir."""
 import re
 from typing import Any
 
-RTL_NAMES = {"fa": "Persisch (Farsi)", "ar": "Arabisch (modernes Hocharabisch)"}
+# Türkçe ve Almanca dışındaki diller
+EXTRA_NAMES = {"en": "Englisch", "fa": "Persisch (Farsi)", "ar": "Arabisch (modernes Hocharabisch)"}
+_ENGLISH = re.compile(r"\b(?:the|what|which|with|and|is|are|of|for)\b", re.I)
 _ARABIC = re.compile(r"[\u0600-\u06FF]")
 
 
 def language_note(language: str, scope: str = "Alle Textfelder") -> str:
-    """Yalnızca fa/ar için talimat döner; diğer dillerde istem değişmez."""
-    name = RTL_NAMES.get((language or "").lower())
+    """Yalnızca en/fa/ar için talimat döner; diğer dillerde istem değişmez."""
+    name = EXTRA_NAMES.get((language or "").lower())
     if not name:
         return ""
     return (
@@ -20,3 +22,12 @@ def language_note(language: str, scope: str = "Alle Textfelder") -> str:
 
 def has_arabic_script(value: Any) -> bool:
     return bool(_ARABIC.search(str(value or "")))
+
+
+def looks_english(value: Any) -> bool:
+    """Türkçe ve Almancada bulunmayan sık İngilizce sözcüklere bakar."""
+    return len({w.lower() for w in _ENGLISH.findall(str(value or ""))}) >= 2
+
+
+def is_written_in(value: Any, language: str) -> bool:
+    return looks_english(value) if language == "en" else has_arabic_script(value)

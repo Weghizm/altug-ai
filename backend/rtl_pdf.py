@@ -1,4 +1,4 @@
-"""Farsça/Arapça PDF çıktısı. ReportLab harfleri birleştirmediği için PyMuPDF kullanılır."""
+"""İngilizce, Farsça ve Arapça PDF çıktısı. ReportLab Arap harflerini birleştirmediği için PyMuPDF kullanılır."""
 import io
 import re
 from html import escape
@@ -6,9 +6,11 @@ from typing import Any, Dict, List
 
 import pymupdf
 
-from languages import has_arabic_script
+from languages import has_arabic_script, looks_english
 
 LABELS = {
+    "en": {"question": "Question", "answer": "Correct answer", "model": "Model answer", "key": "Key point",
+           "answers": "Answer key and explanations", "vitals": "Vital signs and examination", "summary": "Case summary", "points": "points"},
     "fa": {"question": "سؤال", "answer": "پاسخ درست", "model": "پاسخ نمونه", "key": "نکتهٔ کلیدی",
            "answers": "کلید پاسخ‌ها و توضیحات", "vitals": "علائم حیاتی و معاینه", "summary": "خلاصهٔ پرونده", "points": "امتیاز"},
     "ar": {"question": "السؤال", "answer": "الإجابة الصحيحة", "model": "الإجابة النموذجية", "key": "النقطة الأساسية",
@@ -21,10 +23,10 @@ CSS = "* {font-family: sans-serif; font-size: 9.5px; line-height: 1.35} h1 {font
 
 
 def text_language(value: Any) -> str:
-    """Harflerden dili bulur: پ چ ژ گ ک ی yalnızca Farsçada bu biçimde yazılır."""
+    """en/fa/ar dilini metinden bulur, diğerlerinde boş döner: پ چ ژ گ ک ی yalnızca Farsçada bu biçimde yazılır."""
     text = str(value or "")
     if not has_arabic_script(text):
-        return ""
+        return "en" if looks_english(text) else ""
     return "fa" if any(c in text for c in "پچژگکی") else "ar"
 
 

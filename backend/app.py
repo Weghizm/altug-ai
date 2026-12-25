@@ -42,7 +42,7 @@ from ai_client import AiError, check_key
 import bescheid
 import fsp_trainer
 import rtl_pdf
-from languages import has_arabic_script, language_note
+from languages import language_note
 from case_variety import generate_varied, is_generic_topic
 from kp_curriculum import get_curriculum_payload
 from kp_simulator import (
@@ -108,7 +108,7 @@ class FspGenerateRequest(AiOptions):
 class FspTalkRequest(FspGenerateRequest):
     scenario: FspScenario
     messages: List[FspMessage] = Field(min_length=1, max_length=80)
-    language: Literal["tr", "de", "fa", "ar"] = "tr"
+    language: Literal["tr", "de", "en", "fa", "ar"] = "tr"
 
 class GenerateCaseExamRequest(AiOptions):
     topic: Optional[str] = "Klinik Acil Vaka"
@@ -786,7 +786,7 @@ def export_quiz_pdf(quiz_id: str, include_answers: bool = Query(True), current_u
         raise HTTPException(status_code=404, detail="Test bulunamadı.")
         
     try:
-        if any(has_arabic_script(q.get("question")) for q in quiz["questions"]):
+        if rtl_pdf.text_language(" ".join(str(q.get("question", "")) for q in quiz["questions"])):
             return Response(rtl_pdf.quiz_pdf(quiz, include_answers), media_type="application/pdf",
                             headers={"Content-Disposition": f"attachment; filename=Sinav_{quiz['id'][:8]}.pdf"})
 
@@ -1265,8 +1265,8 @@ async def export_case_pdf_endpoint(req: dict = Body(...), current_user: dict = D
     
     try:
         case_data = req.get("case_data", req)
-        is_rtl = has_arabic_script((case_data.get("turkish") or {}).get("patient_story"))
-        pdf_bytes = rtl_pdf.case_pdf(case_data) if is_rtl else generate_4page_booklet_pdf(case_data)
+        is_extra = rtl_pdf.text_language((case_data.get("turkish") or {}).get("patient_story"))
+        pdf_bytes = rtl_pdf.case_pdf(case_data) if is_extra else generate_4page_booklet_pdf(case_data)
         return Response(
             content=pdf_bytes,
             media_type="application/pdf",

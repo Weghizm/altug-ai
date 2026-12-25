@@ -20,7 +20,7 @@ import { apiFetch, getAuthToken, getAuthUser, setAuthUser, clearAuthSession, sta
 import { loadLanguage, tx } from './i18nRuntime';
 
 export default function App({ initialLang = 'tr' }) {
-  const [lang, setLang] = useState(initialLang); // 'tr' | 'de' | 'fa' | 'ar'
+  const [lang, setLang] = useState(initialLang); // 'tr' | 'de' | 'en' | 'fa' | 'ar'
   const changeLang = (next) => loadLanguage(next).then(
     () => setLang(next),
     () => setErrorMessage('Dil yüklenemedi. Bağlantınızı kontrol edip tekrar deneyin.'),

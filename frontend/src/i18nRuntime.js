@@ -1,17 +1,19 @@
-// Farsça ve Arapça: arayüzdeki Türkçe metinler anahtar olarak kullanılır, çeviri ekrana
+// İngilizce, Farsça ve Arapça: arayüzdeki Türkçe metinler anahtar olarak kullanılır, çeviri ekrana
 // basılırken yapılır (bkz. i18n-jsx). Sözlük yalnızca dil seçilince indirilir;
 // Türkçe ve Almancada hiçbir ek işlem yapılmaz. Çevirisi olmayan metin Türkçe kalır.
 const LOADERS = {
+  en: () => import('./locales/en.js'),
   fa: () => import('./locales/fa.js'),
   ar: () => import('./locales/ar.js'),
 };
-const DATE_LOCALES = { tr: 'tr-TR', de: 'de-DE', fa: 'fa-IR-u-ca-gregory-nu-latn', ar: 'ar-u-ca-gregory-nu-latn' };
+const DATE_LOCALES = { tr: 'tr-TR', de: 'de-DE', en: 'en-GB', fa: 'fa-IR-u-ca-gregory-nu-latn', ar: 'ar-u-ca-gregory-nu-latn' };
 const STORAGE_KEY = 'sinav_dil';
 const RLM = '\u200F'; // Latin harfle başlayan cümlenin de sağdan sola akmasını sağlar.
 
 export const LANGUAGES = [
   { id: 'tr', name: 'Türkçe' },
   { id: 'de', name: 'Deutsch' },
+  { id: 'en', name: 'English' },
   { id: 'fa', name: 'فارسی' },
   { id: 'ar', name: 'العربية' },
 ];
@@ -45,7 +47,7 @@ export async function loadLanguage(lang) {
       value,
     }));
   document.documentElement.lang = lang;
-  document.documentElement.dir = words ? 'rtl' : 'ltr';
+  document.documentElement.dir = lang === 'fa' || lang === 'ar' ? 'rtl' : 'ltr';
   try {
     localStorage.setItem(STORAGE_KEY, lang);
   } catch { /* Gizli sekmede dil yalnızca bu oturumda geçerli olur. */ }

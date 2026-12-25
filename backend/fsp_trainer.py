@@ -77,6 +77,7 @@ PARTS: Dict[str, Dict[str, Any]] = {
 }
 
 FEEDBACK_LANGUAGE = {"tr": "Türkisch (deutsche Fachbegriffe und Beispielsätze bleiben deutsch)", "de": "einfaches Deutsch",
+                     "en": "Englisch (deutsche Fachbegriffe und Beispielsätze bleiben deutsch)",
                      "fa": "Persisch/Farsi (deutsche Fachbegriffe und Beispielsätze bleiben deutsch)",
                      "ar": "Hocharabisch (deutsche Fachbegriffe und Beispielsätze bleiben deutsch)"}
 

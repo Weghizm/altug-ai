@@ -3,7 +3,7 @@ import json
 import uuid
 from typing import Dict, Any, List, Optional
 from ai_client import AiError, call_ai_json, is_gemini
-from languages import RTL_NAMES, has_arabic_script, language_note
+from languages import EXTRA_NAMES, is_written_in, language_note
 from db import get_documents, get_document_by_id
 from pdf_processor import get_topic_content
 
@@ -272,8 +272,8 @@ Konu / Başlık: {topic}
         sample_text = (tr_obj.get("patient_story", "") + " " + " ".join(q.get("question", "") for q in tr_questions[:3])).lower()
         german_patterns = ["welche", "beschreiben sie", "erklären sie", "der patient", "die patientin", "untersuchung", "frage "]
         g_count = sum(1 for p in german_patterns if p in sample_text)
-        if language in RTL_NAMES:
-            needs_tr_repair = not has_arabic_script(sample_text)
+        if language in EXTRA_NAMES:
+            needs_tr_repair = not is_written_in(sample_text, language)
         elif g_count >= 2 and not any(w in sample_text for w in ["hasta", "hastanın", "nedir", "açıklayınız", "belirtiniz", "yönetimi", "nelerdir"]):
             needs_tr_repair = True
 
@@ -281,7 +281,7 @@ Konu / Başlık: {topic}
         try:
             repaired_case = await translate_case_exam(
                 case_data=result,
-                target_language=language if language in RTL_NAMES else "tr",
+                target_language=language if language in EXTRA_NAMES else "tr",
                 api_key=api_key,
                 model_name=model_name,
                 provider=provider
