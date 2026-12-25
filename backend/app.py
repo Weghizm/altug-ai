@@ -78,7 +78,7 @@ AI_PROVIDERS = ("gemini", "nvidia", "groq", "openrouter", "openai")
 AiProvider = Literal["gemini", "nvidia", "groq", "openrouter", "openai"]
 
 class AiOptions(BaseModel):
-    """V2'de seçilen sağlayıcı, model ve isteğe bağlı anahtar."""
+    """Sınavlar bölümünde seçilen sağlayıcı, model ve isteğe bağlı anahtar."""
     api_key: Optional[str] = Field(default=None, max_length=512)
     provider: Optional[AiProvider] = None
     model_name: Optional[str] = Field(default=None, max_length=120, pattern=r"^[A-Za-z0-9._:/-]*$")
@@ -1024,7 +1024,7 @@ async def solve_anamnesis_endpoint(req: AnamnesisSolveRequest, current_user: dic
         except Exception as e:
             raise HTTPException(status_code=500, detail=f"Anamnez çözümü sırasında hata oluştu: Provider request failed.")
     else:
-        raise HTTPException(status_code=503, detail="AI API anahtarı tanımlı değil. V2'deki yapay zeka ayarlarından anahtarınızı ekleyin.")
+        raise HTTPException(status_code=503, detail="AI API anahtarı tanımlı değil. Sınavlar bölümündeki yapay zeka ayarlarından anahtarınızı ekleyin.")
 
 @app.post("/api/translate-analysis")
 async def translate_analysis_endpoint(req: TranslateAnalysisRequest, current_user: dict = Depends(get_current_user)):
@@ -1049,7 +1049,7 @@ async def translate_analysis_endpoint(req: TranslateAnalysisRequest, current_use
         except Exception as e:
             raise HTTPException(status_code=500, detail=f"Çeviri hatası: Provider request failed.")
     else:
-        raise HTTPException(status_code=503, detail="AI API anahtarı tanımlı değil. V2'deki yapay zeka ayarlarından anahtarınızı ekleyin.")
+        raise HTTPException(status_code=503, detail="AI API anahtarı tanımlı değil. Sınavlar bölümündeki yapay zeka ayarlarından anahtarınızı ekleyin.")
 
 # ----------------- 12 SORULUK VAKA OLUŞTURUCU & SINAV SİMÜLATÖRÜ -----------------
 
@@ -1127,7 +1127,7 @@ async def generate_case_exam_endpoint(req: GenerateCaseExamRequest, current_user
             raise
         except Exception as exc:
             raise HTTPException(status_code=502, detail="AI sağlayıcısı yanıt veremedi. Kota ve model ayarlarını kontrol edip tekrar deneyin.") from exc
-    raise HTTPException(status_code=503, detail="AI API anahtarı tanımlı değil. V2'deki yapay zeka ayarlarından anahtarınızı ekleyin.")
+    raise HTTPException(status_code=503, detail="AI API anahtarı tanımlı değil. Sınavlar bölümündeki yapay zeka ayarlarından anahtarınızı ekleyin.")
 
 
 @app.post("/api/translate-case")
@@ -1155,7 +1155,7 @@ async def translate_case_endpoint(req: TranslateCaseRequest, current_user: dict 
         except Exception as e:
             raise HTTPException(status_code=500, detail=f"Vaka çeviri hatası: Provider request failed.")
     else:
-        raise HTTPException(status_code=503, detail="AI API anahtarı tanımlı değil. V2'deki yapay zeka ayarlarından anahtarınızı ekleyin.")
+        raise HTTPException(status_code=503, detail="AI API anahtarı tanımlı değil. Sınavlar bölümündeki yapay zeka ayarlarından anahtarınızı ekleyin.")
 
 @app.post("/api/evaluate-case-exam")
 async def evaluate_case_exam_endpoint(req: EvaluateCaseExamRequest, current_user: dict = Depends(get_current_user)):
@@ -1219,7 +1219,7 @@ async def evaluate_case_exam_endpoint(req: EvaluateCaseExamRequest, current_user
             raise HTTPException(status_code=500, detail=f"Değerlendirme sırasında hata: Provider request failed.")
 
     # Çevrimdışı / Mock Değerlendirme (API Anahtarı girilmediğinde)
-    raise HTTPException(status_code=503, detail="AI API anahtarı tanımlı değil. V2'deki yapay zeka ayarlarından anahtarınızı ekleyin.")
+    raise HTTPException(status_code=503, detail="AI API anahtarı tanımlı değil. Sınavlar bölümündeki yapay zeka ayarlarından anahtarınızı ekleyin.")
 
 @app.get("/api/case-history")
 def get_case_history_endpoint(limit: int = 25, current_user: dict = Depends(get_current_user)):

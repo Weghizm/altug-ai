@@ -13,7 +13,6 @@ import SettingsModal from './components/SettingsModal';
 import AiChat from './components/AiChat';
 import KenntnispruefungHub from './components/KenntnispruefungHub';
 import { Loader2, Sparkles, BookOpen, AlertCircle, ArrowRight, ShieldCheck, CheckCircle2 } from 'lucide-react';
-import FspHub from './components/FspHub';
 import { translations } from './i18n';
 import { restoreDeviceKeys } from './aiSettings';
 import { deleteDeviceBook, saveDeviceBook, syncDeviceBooks, usesDeviceBooks } from './deviceBooks';
@@ -29,7 +28,7 @@ export default function App() {
   // Eski hesaplar (ör. yerel yönetici) adresin sonuna #giris ekleyerek girebilir.
   const [showLogin, setShowLogin] = useState(() => window.location.hash === '#giris');
 
-  const [activeTab, setActiveTab] = useState('kp'); // 'kp' (V2), 'create', 'chat', 'documents', 'quizzes', 'history', 'player', 'result'
+  const [activeTab, setActiveTab] = useState('kp'); // 'kp' (Sınavlar), 'create', 'chat', 'documents', 'quizzes', 'history', 'player', 'result'
   
   // Data States
   const [documents, setDocuments] = useState([]);
@@ -450,14 +449,6 @@ export default function App() {
           />
         )}
 
-        {activeTab === 'fsp' && (
-          <FspHub
-            lang={lang}
-            currentUser={currentUser}
-            providerKeys={settings?.provider_keys}
-            onSettingsChanged={fetchSettings}
-          />
-        )}
 
         {/* 2. SEKME: SORU HAZIRLA (KLASİK & ÇOKTAN SEÇMELİ) */}
         {activeTab === 'create' && (
@@ -665,12 +656,14 @@ export default function App() {
       </main>
 
       {/* Ayarlar Modalı */}
-      <SettingsModal
-        isOpen={isSettingsOpen}
-        onClose={() => setIsSettingsOpen(false)}
-        settings={settings}
-        onSaveSettings={handleSaveSettings}
-      />
+      {/* Her açılışta kayıtlı ayarlarla kurulur; yoksa varsayılanlar kayıtlı model ve zorluğun üstüne yazılır. */}
+      {isSettingsOpen && (
+        <SettingsModal
+          onClose={() => setIsSettingsOpen(false)}
+          settings={settings}
+          onSaveSettings={handleSaveSettings}
+        />
+      )}
 
     </div>
   );

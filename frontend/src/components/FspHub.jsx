@@ -1,8 +1,7 @@
 import React, { useState } from 'react';
-import { BookOpen, ExternalLink, Info, MessagesSquare, Settings2 } from 'lucide-react';
-import { PROVIDERS, useAiSettings } from '../aiSettings';
+import { BookOpen, ExternalLink, Info, MessagesSquare } from 'lucide-react';
 import { CHECKED_ON, EXAM_PARTS, INFO_SECTIONS, KEY_FACTS, PHRASES, PLAIN_TERMS, SCORE_TABLE, SOURCES } from '../fspContent';
-import AiSettingsPanel from './AiSettingsPanel';
+import { RULES, STATES } from '../fspStates';
 import FspPractice from './FspPractice';
 
 const CARD = 'rounded-2xl bg-slate-900 border border-slate-800 p-4 sm:p-5';
@@ -39,10 +38,57 @@ function ScoreTable({ title, table, isDe }) {
   );
 }
 
+function StateRules({ isDe }) {
+  const pick = ([tr, de]) => (isDe ? de : tr);
+  return (
+    <section className={CARD}>
+      <h2 className={HEADING}>{isDe ? 'Wer muss die FSP ablegen? Alle 16 Bundesländer' : 'Kimler girmek zorunda? 16 eyaletin tamamı'}</h2>
+      <p className="mt-1 text-xs leading-relaxed text-slate-400">
+        {isDe
+          ? 'Es zählt das Land, in dem Sie die Anerkennung beantragen. Die Angaben gelten für ATA, nicht für Pflege oder Ärzte.'
+          : 'Tanınma başvurunu hangi eyalete yapıyorsan onun kuralı geçerli. Bilgiler ATA içindir, Pflege ve doktorlar için farklıdır.'}
+      </p>
+      {Object.entries(RULES).map(([id, rule]) => {
+        const states = STATES.filter((state) => state.rule === id);
+        return (
+          <div key={id} className="mt-5">
+            <h3 className={`text-sm font-bold ${rule.tone}`}>{pick(rule.title)} ({states.length})</h3>
+            <p className="mt-0.5 text-xs text-slate-400">{pick(rule.text)}</p>
+            <ul className="mt-2 divide-y divide-slate-800 border-t border-slate-800">
+              {states.map((state) => (
+                <li key={state.name} className="grid gap-x-4 gap-y-1 py-2.5 text-xs sm:grid-cols-[12rem_1fr_auto]">
+                  <span className="font-bold text-slate-100">{state.name}{state.excerpt && ' *'}</span>
+                  <span className="leading-relaxed text-slate-300">{pick(state.note)}</span>
+                  <a href={state.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[11px] text-teal-300 hover:underline sm:justify-self-end">
+                    {state.office}{state.stand && `, ${state.stand}`}<ExternalLink className="w-3 h-3 shrink-0" />
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </div>
+        );
+      })}
+      <p className="mt-4 text-[11px] leading-relaxed text-slate-400">
+        {isDe
+          ? `Geprüft am ${CHECKED_ON}. * Nur über Suchauszüge der offiziellen Seite geprüft, bitte im Link gegenlesen. Regeln können sich ändern: Lassen Sie sich den Nachweis vorab von der Behörde bestätigen.`
+          : `Kontrol ${CHECKED_ON}. * Resmi sayfa doğrudan açılamadı, bilgi arama özetinden alındı; linkten doğrula. Kurallar değişebilir, sınava para ödemeden önce makamdan yazılı onay al.`}
+      </p>
+    </section>
+  );
+}
+
 function ExamInfo({ isDe, onPractice }) {
   const pick = ([tr, de]) => (isDe ? de : tr);
   return (
     <div className="space-y-4">
+      <StateRules isDe={isDe} />
+
+      <div className="pt-4">
+        <h2 className="text-base font-bold text-slate-100">{isDe ? 'Die FSP in Bayern' : 'Bayern’deki FSP sınavı'}</h2>
+        <p className="mt-0.5 text-xs text-slate-400">
+          {isDe ? 'Ablauf, Punkte und Anmeldung gelten nur für das Bayerische Landesamt für Pflege (LfP).' : 'Aşağıdaki yapı, puan ve kayıt bilgileri yalnızca Bayerisches Landesamt für Pflege (LfP) için geçerlidir.'}
+        </p>
+      </div>
       <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {KEY_FACTS.map(([label, value]) => (
           <div key={label[1]} className={CARD}>
@@ -148,12 +194,10 @@ function PhraseBook({ isDe }) {
   );
 }
 
-export default function FspHub({ lang = 'tr', currentUser, providerKeys, onSettingsChanged }) {
+export default function FspHub({ lang = 'tr', aiPayload, ensureKey }) {
   const isDe = lang === 'de';
   const [section, setSection] = useState('info');
   const [practiceOpened, setPracticeOpened] = useState(false);
-  const [showAiPanel, setShowAiPanel] = useState(false);
-  const ai = useAiSettings({ user: currentUser, providerKeys, onSettingsChanged });
 
   const sections = [
     { id: 'info', icon: Info, label: isDe ? 'Prüfungsinfo' : 'Sınav Bilgisi' },
@@ -166,50 +210,23 @@ export default function FspHub({ lang = 'tr', currentUser, providerKeys, onSetti
     if (id === 'practice') setPracticeOpened(true);
   };
 
-  const ensureKey = () => {
-    if (!ai.isMissing) return true;
-    setShowAiPanel(true);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-    return false;
-  };
-
   return (
-    <div className="space-y-6 pb-16">
-      <div className="no-print rounded-2xl bg-slate-900 border border-slate-800">
-        <div className="p-4 sm:p-5 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-          <div>
-            <h1 className="text-lg sm:text-xl font-black text-slate-100">
-              {isDe ? 'FSP für ATA in Bayern' : 'FSP: ATA Dil Sınavı, Bayern'}
-            </h1>
-            <p className="text-xs text-slate-400 mt-0.5">Fachsprachenprüfung · Bayerisches Landesamt für Pflege (LfP)</p>
-          </div>
-          {section === 'practice' && (
-            <button type="button" onClick={() => setShowAiPanel((o) => !o)} aria-expanded={showAiPanel}
-              className="self-start inline-flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold border border-slate-700 bg-slate-950 hover:border-slate-500 text-slate-200">
-              <span className={`w-2 h-2 rounded-full ${ai.isMissing ? 'bg-amber-400' : 'bg-emerald-400'}`} />
-              {PROVIDERS[ai.provider].name}
-              <Settings2 className="w-3.5 h-3.5 text-slate-400" />
-            </button>
-          )}
-        </div>
-        <nav aria-label={isDe ? 'FSP-Bereiche' : 'FSP bölümleri'} className="grid grid-cols-3 gap-1 p-1.5 border-t border-slate-800">
-          {sections.map(({ id, icon: Icon, label }) => (
-            <button key={id} type="button" onClick={() => open(id)} aria-current={section === id ? 'page' : undefined}
-              className={`min-w-0 flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 px-1 sm:px-3 py-2.5 rounded-xl text-[11px] sm:text-xs font-semibold transition-colors ${
-                section === id ? 'bg-teal-600 text-white' : 'text-slate-400 hover:text-slate-100 hover:bg-slate-800'
-              }`}>
-              <Icon className="w-4 h-4 shrink-0" />{label}
-            </button>
-          ))}
-        </nav>
-      </div>
-
-      {section === 'practice' && showAiPanel && <AiSettingsPanel ai={ai} lang={lang} onClose={() => setShowAiPanel(false)} />}
+    <div className="space-y-4">
+      <nav aria-label={isDe ? 'FSP-Bereiche' : 'FSP bölümleri'} className="no-print flex gap-5 border-b border-slate-800 px-1">
+        {sections.map(({ id, icon: Icon, label }) => (
+          <button key={id} type="button" onClick={() => open(id)} aria-current={section === id ? 'page' : undefined}
+            className={`-mb-px inline-flex items-center gap-1.5 border-b-2 py-2.5 text-xs font-semibold transition-colors ${
+              section === id ? 'border-teal-400 text-teal-300' : 'border-transparent text-slate-400 hover:text-slate-100'
+            }`}>
+            <Icon className="w-3.5 h-3.5 shrink-0" />{label}
+          </button>
+        ))}
+      </nav>
 
       {section === 'info' && <ExamInfo isDe={isDe} onPractice={() => open('practice')} />}
       {practiceOpened && (
         <div className={section === 'practice' ? '' : 'hidden'}>
-          <FspPractice lang={lang} aiPayload={ai.payload} ensureKey={ensureKey} />
+          <FspPractice lang={lang} aiPayload={aiPayload} ensureKey={ensureKey} />
         </div>
       )}
       {section === 'phrases' && <PhraseBook isDe={isDe} />}

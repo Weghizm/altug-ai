@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { CheckCircle2, ExternalLink, Loader2, Trash2, X, XCircle } from 'lucide-react';
 import { PROVIDERS } from '../aiSettings';
+import KeyGuide from './KeyGuide';
 
 const RESULTS = {
   tr: {
@@ -31,7 +32,7 @@ const RESULTS = {
 
 const FIELD = 'w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-teal-500';
 
-export default function AiSettingsPanel({ ai, lang, onClose }) {
+export default function AiSettingsPanel({ ai, lang, onClose, onSave }) {
   const isDe = lang === 'de';
   const provider = PROVIDERS[ai.provider];
   const [remember, setRemember] = useState(Boolean(ai.deviceKey));
@@ -63,6 +64,7 @@ export default function AiSettingsPanel({ ai, lang, onClose }) {
 
   const handleSave = (e) => {
     e.preventDefault();
+    onSave?.();
     run('save', async () => {
       await ai.saveKey(remember);
       return 'saved';
@@ -87,7 +89,7 @@ export default function AiSettingsPanel({ ai, lang, onClose }) {
         <div>
           <h2 className="text-sm font-bold text-slate-100">{isDe ? 'KI-Einstellungen' : 'Yapay zeka ayarları'}</h2>
           <p className="text-xs text-slate-400 mt-0.5">
-            {isDe ? 'Gilt für V2 und FSP.' : "V2 ve FSP bölümlerinde geçerlidir."}
+            {isDe ? 'Gilt für alle Bereiche in diesem Menü.' : 'Bu menüdeki bütün bölümlerde geçerlidir.'}
           </p>
         </div>
         <button type="button" onClick={onClose} aria-label={isDe ? 'Schließen' : 'Kapat'}
@@ -95,6 +97,8 @@ export default function AiSettingsPanel({ ai, lang, onClose }) {
           <X className="w-4 h-4" />
         </button>
       </div>
+
+      {ai.needsSetup && <KeyGuide provider={ai.provider} isDe={isDe} onUseGemini={() => handleProvider('gemini')} />}
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
         <label className="block space-y-1.5">
@@ -113,7 +117,7 @@ export default function AiSettingsPanel({ ai, lang, onClose }) {
 
         <div className="space-y-1.5">
           <div className="flex items-center justify-between">
-            <label htmlFor="v2-api-key" className="text-xs font-semibold text-slate-300">
+            <label htmlFor="ai-api-key" className="text-xs font-semibold text-slate-300">
               {isDe ? 'API-Schlüssel' : 'API anahtarı'}
             </label>
             <a href={provider.keyUrl} target="_blank" rel="noreferrer"
@@ -122,7 +126,7 @@ export default function AiSettingsPanel({ ai, lang, onClose }) {
             </a>
           </div>
           <input
-            id="v2-api-key"
+            id="ai-api-key"
             type="password"
             autoComplete="off"
             value={ai.typedKey}

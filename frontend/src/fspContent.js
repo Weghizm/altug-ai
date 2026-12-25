@@ -54,7 +54,7 @@ export const SCORE_TABLE = {
 };
 
 export const INFO_SECTIONS = [
-  { title: ['Kimler girmek zorunda?', 'Wer muss teilnehmen?'], sources: ['start', 'faq', 'recognition'], items: [
+  { title: ['Bayern’de kimler girer?', 'Wer muss in Bayern teilnehmen?'], sources: ['start', 'faq', 'recognition'], items: [
     ['ATA için tanınma başvurusunu 01.03.2023’te veya sonrasında yapanlar kural olarak FSP’ye girer. Genel B2 sertifikası bunun yerine geçmez.', 'Wer den Antrag als ATA am 01.03.2023 oder später stellt, legt in der Regel die FSP ab. Ein allgemeinsprachliches B2-Zertifikat reicht dann nicht.'],
     ['Son kararı tanınma başvurunu yaptığın makam verir. Bavyera’da 01.07.2025’ten beri bu makam LfP’dir.', 'Es entscheidet die zuständige Anerkennungsbehörde. In Bayern ist das seit 01.07.2025 das LfP.'],
     ['FAQ’ye göre gerekmeyen durumlar: Almanca anadil, en az 10 yıl Almanca eğitim veren okul veya Almanca üç yıllık meslek eğitimi.', 'Laut FAQ nicht nötig bei Deutsch als Muttersprache, mindestens 10 Jahren deutschsprachiger Schule oder dreijähriger Berufsausbildung auf Deutsch.'],

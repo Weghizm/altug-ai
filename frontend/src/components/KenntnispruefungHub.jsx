@@ -4,17 +4,18 @@ import { PROVIDERS, useAiSettings } from '../aiSettings';
 import AiSettingsPanel from './AiSettingsPanel';
 import AnamnesisSolver from './AnamnesisSolver';
 import CaseSimulator from './CaseSimulator';
+import FspHub from './FspHub';
 import {
   CheckCircle2, XCircle, Clock, Stethoscope,
   Activity, ShieldAlert, Sparkles, ChevronRight, RotateCcw,
   Trash2, Eye, EyeOff, BookOpen, AlertTriangle, ClipboardCheck,
-  LayoutGrid, MessagesSquare, Settings2
+  Languages, LayoutGrid, MessagesSquare, Settings2
 } from 'lucide-react';
 
 export default function KenntnispruefungHub({ lang = 'tr', documents = [], selectedDocId, currentUser, providerKeys, onSettingsChanged }) {
   const isDe = lang === 'de';
 
-  const [subMode, setSubMode] = useState('overview'); // 'overview' | 'oral' | 'practical' | 'case' | 'anamnesis'
+  const [subMode, setSubMode] = useState('overview'); // 'overview' | 'oral' | 'practical' | 'case' | 'fsp' | 'anamnesis'
   const [curriculum, setCurriculum] = useState(null);
   const [progress, setProgress] = useState(null);
   const [attempts, setAttempts] = useState([]);
@@ -49,8 +50,10 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
   const [translating, setTranslating] = useState(false);
 
   const ai = useAiSettings({ user: currentUser, providerKeys, onSettingsChanged });
-  const [showAiPanel, setShowAiPanel] = useState(false);
+  const [aiPanelChoice, setShowAiPanel] = useState(null); // null: kullanıcı henüz açıp kapatmadı
   const [opened, setOpened] = useState({});
+  // Anahtarı olmayan yeni kullanıcı Genel Bakış'ta rehberi açık görür.
+  const showAiPanel = aiPanelChoice ?? (subMode === 'overview' && ai.needsSetup);
   const isExamSection = ['overview', 'oral', 'practical'].includes(subMode);
 
   const sections = [
@@ -58,6 +61,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
     { id: 'oral', icon: MessagesSquare, label: isDe ? 'Mündliche Prüfung' : 'Sözlü Sınav', short: isDe ? 'Mündlich' : 'Sözlü' },
     { id: 'practical', icon: Activity, label: isDe ? 'Praktische Prüfung' : 'Pratik Sınav', short: isDe ? 'Praktisch' : 'Pratik' },
     { id: 'case', icon: ClipboardCheck, label: isDe ? '12-Fragen-Fall' : '12 Soruluk Vaka', short: isDe ? '12 Fragen' : '12 Soru' },
+    { id: 'fsp', icon: Languages, label: isDe ? 'FSP Sprachprüfung' : 'FSP Dil Sınavı', short: 'FSP' },
     { id: 'anamnesis', icon: Stethoscope, label: isDe ? 'Anamnese lösen' : 'Anamnez Çöz', short: isDe ? 'Anamnese' : 'Anamnez' },
   ];
 
@@ -339,10 +343,14 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
         <div className="p-4 sm:p-5 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
           <div>
             <h1 className="text-lg sm:text-xl font-black text-slate-100">
-              {isDe ? 'ATA Kenntnisprüfung' : 'ATA Denklik Sınavı'}
+              {subMode === 'fsp'
+                ? (isDe ? 'FSP für ATA' : 'FSP: ATA Dil Sınavı')
+                : (isDe ? 'ATA Kenntnisprüfung' : 'ATA Denklik Sınavı')}
             </h1>
             <p className="text-xs text-slate-400 mt-0.5">
-              {isDe ? 'RP Stuttgart • ATA-OTA-APrV §§ 66, 68–69' : 'Kenntnisprüfung • RP Stuttgart • ATA-OTA-APrV §§ 66, 68–69'}
+              {subMode === 'fsp'
+                ? (isDe ? 'Fachsprachenprüfung • Regeln der 16 Bundesländer' : 'Fachsprachenprüfung • 16 eyaletin kuralları')
+                : (isDe ? 'RP Stuttgart • ATA-OTA-APrV §§ 66, 68–69' : 'Kenntnisprüfung • RP Stuttgart • ATA-OTA-APrV §§ 66, 68–69')}
             </p>
           </div>
 
@@ -384,7 +392,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
             )}
             <button
               type="button"
-              onClick={() => setShowAiPanel((open) => !open)}
+              onClick={() => setShowAiPanel(!showAiPanel)}
               aria-expanded={showAiPanel}
               className="inline-flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold border border-slate-700 bg-slate-950 hover:border-slate-500 text-slate-200"
             >
@@ -400,7 +408,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
           </div>
         </div>
 
-        <nav aria-label={isDe ? 'V2-Bereiche' : 'V2 bölümleri'} className="grid grid-cols-5 gap-1 p-1.5 border-t border-slate-800">
+        <nav aria-label={isDe ? 'Prüfungsbereiche' : 'Sınav bölümleri'} className="grid grid-cols-3 sm:grid-cols-6 gap-1 p-1.5 border-t border-slate-800">
           {sections.map(({ id, icon: Icon, label, short }) => (
             <button
               key={id}
@@ -419,9 +427,9 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
         </nav>
       </div>
 
-      {showAiPanel && <AiSettingsPanel ai={ai} lang={lang} onClose={() => setShowAiPanel(false)} />}
+      {showAiPanel && <AiSettingsPanel ai={ai} lang={lang} onSave={() => setShowAiPanel(true)} onClose={() => setShowAiPanel(false)} />}
 
-      {ai.isMissing && !showAiPanel && (
+      {ai.isMissing && !showAiPanel && subMode !== 'fsp' && (
         <div className="no-print rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs text-amber-200">
           <span>
             {isDe
@@ -430,7 +438,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
           </span>
           <button type="button" onClick={() => setShowAiPanel(true)}
             className="px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 font-bold">
-            {isDe ? 'Schlüssel hinzufügen' : 'Anahtar ekle'}
+            {isDe ? 'So geht’s' : 'Nasıl alınır?'}
           </button>
         </div>
       )}
@@ -439,6 +447,11 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
       {opened.case && (
         <div className={subMode === 'case' ? '' : 'hidden'}>
           <CaseSimulator lang={lang} documents={documents} selectedDocId={selectedDocId} aiPayload={ai.payload} ensureKey={ensureKey} />
+        </div>
+      )}
+      {opened.fsp && (
+        <div className={subMode === 'fsp' ? '' : 'hidden'}>
+          <FspHub lang={lang} aiPayload={ai.payload} ensureKey={ensureKey} />
         </div>
       )}
       {opened.anamnesis && (

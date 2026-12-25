@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Languages, BookOpen, FileText, Settings, Sparkles, MessageSquare, Stethoscope, Smartphone, Award, LogOut, User, ShieldCheck } from 'lucide-react';
+import { BookOpen, FileText, Settings, Sparkles, MessageSquare, Stethoscope, Smartphone, Award, LogOut, User, ShieldCheck } from 'lucide-react';
 import { translations } from '../i18n';
 
 export default function Navbar({ activeTab, setActiveTab, hasApiKey, onOpenSettings, lang = 'tr', setLang, currentUser, onLogout }) {
@@ -33,8 +33,7 @@ export default function Navbar({ activeTab, setActiveTab, hasApiKey, onOpenSetti
   };
 
   const navItems = [
-    { id: 'kp', label: 'V2', icon: Award, isV2: true },
-    { id: 'fsp', label: 'FSP', icon: Languages },
+    { id: 'kp', label: lang === 'de' ? 'Prüfungen' : 'Sınavlar', icon: Award },
     { id: 'create', label: t.tabCreate, icon: Sparkles },
     { id: 'chat', label: t.tabChat, icon: MessageSquare },
     { id: 'documents', label: t.tabDocuments, icon: BookOpen },
@@ -71,19 +70,11 @@ export default function Navbar({ activeTab, setActiveTab, hasApiKey, onOpenSetti
                   onClick={() => setActiveTab(item.id)}
                   className={`flex items-center space-x-1.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
                     isActive
-                      ? item.isV2
-                        ? 'bg-gradient-to-r from-indigo-600 to-teal-600 text-white border border-teal-400/50 shadow-lg shadow-indigo-500/20'
-                        : item.highlight 
-                          ? 'bg-teal-500/20 text-teal-300 border border-teal-500/40 shadow-inner'
-                          : 'bg-blue-600/20 text-blue-300 border border-blue-500/30 shadow-inner'
-                      : item.isV2
-                        ? 'bg-indigo-500/15 text-indigo-300 hover:bg-indigo-500/25 border border-indigo-500/40 font-black'
-                        : item.highlight
-                          ? 'text-teal-400/90 hover:text-teal-200 hover:bg-teal-950/30 border border-teal-500/20'
-                          : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
+                      ? 'bg-blue-600/20 text-blue-300 border border-blue-500/30 shadow-inner'
+                      : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
                   }`}
                 >
-                  <Icon className={`w-3.5 h-3.5 ${isActive ? (item.highlight ? 'text-teal-400' : 'text-blue-400') : 'text-slate-400'}`} />
+                  <Icon className={`w-3.5 h-3.5 ${isActive ? 'text-blue-400' : 'text-slate-400'}`} />
                   <span>{item.label}</span>
                 </button>
               );

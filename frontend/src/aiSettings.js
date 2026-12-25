@@ -4,7 +4,7 @@ import { apiFetch } from './api';
 export const PROVIDERS = {
   gemini: {
     name: 'Google Gemini',
-    keyHint: 'AIza...',
+    keyHint: 'API key',
     keyUrl: 'https://aistudio.google.com/app/apikey',
     models: [
       { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash Lite (Yüksek Kota)' },
@@ -177,6 +177,8 @@ export function useAiSettings({ user, providerKeys, onSettingsChanged }) {
   return {
     provider, model, typedKey, deviceKey, setTypedKey, selectProvider, selectModel,
     setDeviceKey, saveKey, deleteKey, testKey,
+    // İlk kurulum rehberi yazarken değil, anahtar kaydedilince kaybolur.
+    needsSetup: Boolean(providerKeys) && !providerKeys[provider] && !deviceKey,
     isSaved: Boolean(providerKeys?.[provider]) || Boolean(deviceKey),
     // Ayarlar henüz yüklenmediyse eksik sayma.
     isMissing: Boolean(providerKeys) && !providerKeys[provider] && !activeKey,

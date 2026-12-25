@@ -30,7 +30,7 @@ VISION_MODELS = {
 RETRY_WAIT = 6.0
 
 MESSAGES = {
-    "invalid_key": "API anahtarı geçersiz veya yetkisiz. V2'deki yapay zeka ayarlarından anahtarınızı kontrol edin.",
+    "invalid_key": "API anahtarı geçersiz veya yetkisiz. Sınavlar bölümündeki yapay zeka ayarlarından anahtarınızı kontrol edin.",
     "quota": "Sağlayıcının kullanım kotası doldu. Biraz bekleyin veya başka bir model ya da sağlayıcı seçin.",
     "too_large": "Bu işlem seçili model için fazla uzun. Daha büyük bir model veya Gemini seçin.",
     "model": "Seçili model bu işlemi desteklemiyor. Başka bir model seçin.",

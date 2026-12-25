@@ -1,14 +1,12 @@
 import React, { useState } from 'react';
 import { Settings, Key, Sparkles, ExternalLink, Check, X, ShieldAlert, Cpu } from 'lucide-react';
 
-export default function SettingsModal({ isOpen, onClose, settings, onSaveSettings }) {
+export default function SettingsModal({ onClose, settings, onSaveSettings }) {
   const [apiKey, setApiKey] = useState('');
   const [modelName, setModelName] = useState(settings?.model_name || 'gemini-3.8-flash');
   const [defaultDifficulty, setDefaultDifficulty] = useState(settings?.default_difficulty || 'Orta');
   const [defaultQuestionCount, setDefaultQuestionCount] = useState(settings?.default_question_count || 5);
   const [savedSuccess, setSavedSuccess] = useState(false);
-
-  if (!isOpen) return null;
 
   const handleSave = async (e) => {
     e.preventDefault();
@@ -73,7 +71,7 @@ export default function SettingsModal({ isOpen, onClose, settings, onSaveSetting
               type="password"
               value={apiKey}
               onChange={(e) => setApiKey(e.target.value)}
-              placeholder={settings?.has_api_key ? `Mevcut: ${settings.masked_api_key} (Değiştirmek için yazın)` : 'AIzaSy... anahtarınızı yapıştırın'}
+              placeholder={settings?.has_api_key ? `Mevcut: ${settings.masked_api_key} (Değiştirmek için yazın)` : 'Anahtarınızı yapıştırın'}
               className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-blue-500"
             />
             
