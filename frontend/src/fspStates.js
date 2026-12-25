@@ -54,7 +54,7 @@ export const STATES = [
 ];
 
 export const RULES = {
-  fsp: { tone: 'text-rose-300', title: ['FSP’ye girmek zorundasın', 'FSP ist Pflicht'],
+  fsp: { tone: 'text-rose-300', title: ['FSP’ye girmek zorunda', 'FSP ist Pflicht'],
     text: ['Genel B2 sertifikası kural olarak yerine geçmez.', 'Ein allgemeines B2-Zertifikat reicht in der Regel nicht.'] },
   b2: { tone: 'text-emerald-300', title: ['FSP zorunlu değil', 'FSP ist keine Pflicht'],
     text: ['Dil belgesi yine şart, ama genel B2 sertifikası yeterli.', 'Ein Sprachnachweis ist nötig, ein allgemeines B2-Zertifikat genügt.'] },

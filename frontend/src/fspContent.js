@@ -20,7 +20,11 @@ export const KEY_FACTS = [
   [['Seviye', 'Niveau'], ['B2 (GER), meslek dili', 'B2 (GER), berufsbezogen']],
   [['Süre', 'Dauer'], ['60 dakika (3 × 20)', '60 Minuten (3 × 20)']],
   [['Ücret', 'Gebühr'], ['350 €, önceden ödenir', '350 €, im Voraus']],
-  [['Yer', 'Ort'], ['LfP, Mildred-Scheel-Str. 4, 92224 Amberg', 'LfP, Mildred-Scheel-Str. 4, 92224 Amberg']],
+  [['Yer', 'Ort'], ['LfP, Mildred-Scheel-Str. 4, 92224 Amberg', 'LfP, Mildred-Scheel-Str. 4, 92224 Amberg'], [
+    ['LfP’nin resmi sayfasında Bayern için başka sınav yeri yazmıyor (kontrol: 25.12.2026).', 'Die LfP-Seite nennt für Bayern keinen anderen Prüfungsort (geprüft am 25.12.2026).'],
+    ['Kayıttan önce çalıştığın kuruma veya denklik işlemine bakan memura sormanı tavsiye ederiz.', 'Wir empfehlen, vor der Anmeldung beim Arbeitgeber oder bei der zuständigen Sachbearbeitung nachzufragen.'],
+    ['Kesin yer ve saat için sana gelen sınav davetiyesine bak.', 'Verbindlich sind Ort und Uhrzeit in Ihrer Prüfungseinladung.'],
+  ]],
 ];
 
 export const EXAM_PARTS = [

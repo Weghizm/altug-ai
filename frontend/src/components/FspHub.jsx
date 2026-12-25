@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { BookOpen, ExternalLink, Info, MessagesSquare } from 'lucide-react';
+import { BookOpen, CircleAlert, ExternalLink, Info, MessagesSquare } from 'lucide-react';
 import { CHECKED_ON, EXAM_PARTS, INFO_SECTIONS, KEY_FACTS, PHRASES, PLAIN_TERMS, SCORE_TABLE, SOURCES } from '../fspContent';
 import { RULES, STATES } from '../fspStates';
 import FspPractice from './FspPractice';
@@ -77,6 +77,30 @@ function StateRules({ isDe }) {
   );
 }
 
+// Fareyle üzerine gelince, telefonda dokununca açılır. Konumu saran karta göredir.
+function Notice({ label, items }) {
+  const [open, setOpen] = useState(false);
+  const hover = (value) => (event) => { if (event.pointerType === 'mouse') setOpen(value); };
+  return (
+    <>
+      <button type="button" aria-label={label} aria-expanded={open} aria-describedby={open ? 'fsp-notice' : undefined}
+        onPointerEnter={hover(true)} onPointerLeave={hover(false)} onBlur={() => setOpen(false)}
+        onClick={(event) => { const isMouse = event.nativeEvent.pointerType === 'mouse'; setOpen((o) => isMouse || !o); }}
+        onKeyDown={(event) => { if (event.key === 'Escape') setOpen(false); }}
+        className="-m-2 p-2 text-amber-300 hover:text-amber-200">
+        <CircleAlert className="w-4 h-4" />
+      </button>
+      {open && (
+        <div id="fsp-notice" role="tooltip" className="absolute inset-x-0 top-full z-20 mt-2 rounded-xl border border-amber-500/40 bg-slate-950 p-3 shadow-xl">
+          <ul className="list-disc space-y-1.5 pl-4 text-xs font-normal leading-relaxed text-slate-200">
+            {items.map((item) => <li key={item}>{item}</li>)}
+          </ul>
+        </div>
+      )}
+    </>
+  );
+}
+
 function ExamInfo({ isDe, onPractice }) {
   const pick = ([tr, de]) => (isDe ? de : tr);
   return (
@@ -90,9 +114,12 @@ function ExamInfo({ isDe, onPractice }) {
         </p>
       </div>
       <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        {KEY_FACTS.map(([label, value]) => (
-          <div key={label[1]} className={CARD}>
-            <dt className="text-[11px] text-slate-400">{pick(label)}</dt>
+        {KEY_FACTS.map(([label, value, notes]) => (
+          <div key={label[1]} className={`relative ${CARD}`}>
+            <dt className="flex items-center justify-between gap-2 text-[11px] text-slate-400">
+              {pick(label)}
+              {notes && <Notice label={isDe ? 'Hinweise zum Prüfungsort' : 'Sınav yeri uyarıları'} items={notes.map(pick)} />}
+            </dt>
             <dd className="mt-1 text-sm font-bold text-slate-100">{pick(value)}</dd>
           </div>
         ))}
