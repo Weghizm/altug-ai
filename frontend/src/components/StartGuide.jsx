@@ -65,14 +65,12 @@ export default function StartGuide({ isDe, done, onKey, onBescheid, onBooks, onS
     ? [
         ['Mündliche Prüfung', 'Fallbeispiel vorbereiten, dann Fragen der Kommission beantworten.'],
         ['Praktische Prüfung', 'Vier Phasen am Patienten, von der Vorbereitung bis zur Übergabe.'],
-        ['12-Fragen-Fall', 'Zweisprachiger Fall mit 12 Fragen, auch als PDF zum Ausdrucken.'],
         ['FSP Sprachprüfung', 'Regeln der 16 Bundesländer, Gesprächstraining und Redemittel.'],
         ['Anamnese lösen', 'Foto oder Text einer Anamnese hochladen und erklären lassen.'],
       ]
     : [
         ['Sözlü Sınav', 'Vakaya hazırlan, sonra komisyonun sorularını yanıtla.'],
         ['Pratik Sınav', 'Hazırlıktan teslime kadar hasta başında 4 aşama.'],
-        ['12 Soruluk Vaka', 'İki dilli, 12 soruluk vaka. PDF olarak yazdırabilirsin.'],
         ['FSP Dil Sınavı', '16 eyaletin kuralları, konuşma pratiği ve hazır kalıplar.'],
         ['Anamnez Çöz', 'Anamnez fotoğrafı veya metni yükle, adım adım açıklasın.'],
       ];
@@ -123,7 +121,7 @@ export default function StartGuide({ isDe, done, onKey, onBescheid, onBooks, onS
 
       <details className="border-t border-slate-800 pt-4">
         <summary className="cursor-pointer text-xs font-bold text-teal-300">{isDe ? 'Was finde ich in welchem Bereich?' : 'Hangi bölüm ne işe yarar?'}</summary>
-        <dl className="mt-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-3">
+        <dl className="mt-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-6 gap-y-3">
           {sections.map(([name, text]) => (
             <div key={name}>
               <dt className="text-xs font-bold text-slate-200">{name}</dt>

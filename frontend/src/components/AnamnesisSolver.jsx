@@ -346,8 +346,8 @@ ${analysisResult.clinical_pearls}
               </label>
               
               {/* Örnek Vaka Yükleme */}
-              <div className="flex items-center space-x-1.5 text-xs text-slate-500">
-                <span>Örnekler:</span>
+              <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+                <span>{lang === 'de' ? 'Beispiele:' : 'Örnekler:'}</span>
                 {sampleCases.map((s, idx) => (
                   <button
                     key={idx}

@@ -3,7 +3,6 @@ import { apiFetch } from '../api';
 import { PROVIDERS, useAiSettings } from '../aiSettings';
 import AiSettingsPanel from './AiSettingsPanel';
 import AnamnesisSolver from './AnamnesisSolver';
-import CaseSimulator from './CaseSimulator';
 import FspHub from './FspHub';
 import StartGuide, { isGuideClosed, rememberGuideClosed } from './StartGuide';
 import KpOverview from './KpOverview';
@@ -18,7 +17,7 @@ import {
 export default function KenntnispruefungHub({ lang = 'tr', documents = [], selectedDocId, currentUser, providerKeys, onSettingsChanged, onOpenLibrary }) {
   const isDe = lang === 'de';
 
-  const [subMode, setSubMode] = useState('overview'); // 'overview' | 'oral' | 'practical' | 'case' | 'fsp' | 'anamnesis'
+  const [subMode, setSubMode] = useState('overview'); // 'overview' | 'oral' | 'practical' | 'fsp' | 'anamnesis'
   const [curriculum, setCurriculum] = useState(null);
   const [progress, setProgress] = useState(null);
   const [attempts, setAttempts] = useState([]);
@@ -65,7 +64,6 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
     { id: 'overview', icon: LayoutGrid, label: isDe ? 'Übersicht' : 'Genel Bakış', short: isDe ? 'Start' : 'Genel' },
     { id: 'oral', icon: MessagesSquare, label: isDe ? 'Mündliche Prüfung' : 'Sözlü Sınav', short: isDe ? 'Mündlich' : 'Sözlü' },
     { id: 'practical', icon: Activity, label: isDe ? 'Praktische Prüfung' : 'Pratik Sınav', short: isDe ? 'Praktisch' : 'Pratik' },
-    { id: 'case', icon: ClipboardCheck, label: isDe ? '12-Fragen-Fall' : '12 Soruluk Vaka', short: isDe ? '12 Fragen' : '12 Soru' },
     { id: 'fsp', icon: Languages, label: isDe ? 'FSP Sprachprüfung' : 'FSP Dil Sınavı', short: 'FSP' },
     { id: 'anamnesis', icon: Stethoscope, label: isDe ? 'Anamnese lösen' : 'Anamnez Çöz', short: isDe ? 'Anamnese' : 'Anamnez' },
   ];
@@ -440,7 +438,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
           </div>
         </div>
 
-        <nav aria-label={isDe ? 'Prüfungsbereiche' : 'Sınav bölümleri'} className="grid grid-cols-3 sm:grid-cols-6 gap-1 p-1.5 border-t border-slate-800">
+        <nav aria-label={isDe ? 'Prüfungsbereiche' : 'Sınav bölümleri'} className="grid grid-cols-5 gap-1 p-1.5 border-t border-slate-800">
           {sections.map(({ id, icon: Icon, label, short }) => (
             <button
               key={id}
@@ -494,11 +492,6 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
       )}
 
       {/* Açılan bölüm gizlense de bağlı kalır; yarım kalan sınav kaybolmaz. */}
-      {opened.case && (
-        <div className={subMode === 'case' ? '' : 'hidden'}>
-          <CaseSimulator lang={lang} documents={documents} selectedDocId={selectedDocId} aiPayload={ai.payload} ensureKey={ensureKey} />
-        </div>
-      )}
       {opened.fsp && (
         <div className={subMode === 'fsp' ? '' : 'hidden'}>
           <FspHub lang={lang} aiPayload={ai.payload} ensureKey={ensureKey} />
