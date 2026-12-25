@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { BookOpen, FileText, Settings, Sparkles, MessageSquare, Stethoscope, Smartphone, Award, LogOut, User, ShieldCheck } from 'lucide-react';
+import { Languages, BookOpen, FileText, Settings, Sparkles, MessageSquare, Stethoscope, Smartphone, Award, LogOut, User, ShieldCheck } from 'lucide-react';
 import { translations } from '../i18n';
 
 export default function Navbar({ activeTab, setActiveTab, hasApiKey, onOpenSettings, lang = 'tr', setLang, currentUser, onLogout }) {
@@ -34,6 +34,7 @@ export default function Navbar({ activeTab, setActiveTab, hasApiKey, onOpenSetti
 
   const navItems = [
     { id: 'kp', label: 'V2', icon: Award, isV2: true },
+    { id: 'fsp', label: 'FSP', icon: Languages },
     { id: 'create', label: t.tabCreate, icon: Sparkles },
     { id: 'chat', label: t.tabChat, icon: MessageSquare },
     { id: 'documents', label: t.tabDocuments, icon: BookOpen },

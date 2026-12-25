@@ -10,7 +10,7 @@ import db
 import admin_store
 import book_store
 from xml.sax.saxutils import escape
-from typing import List, Optional, Literal
+from typing import Annotated, List, Optional, Literal
 from pathlib import Path
 
 from fastapi.concurrency import run_in_threadpool
@@ -39,6 +39,7 @@ from chat_assistant import prepare_chat_context, call_gemini_chat, generate_mock
 from anamnesis_solver import solve_anamnesis_case, translate_anamnesis_analysis
 from case_simulator import generate_12_question_case, evaluate_user_case_answers, translate_case_exam
 from ai_client import AiError, check_key
+import fsp_trainer
 from case_variety import generate_varied, is_generic_topic
 from kp_curriculum import get_curriculum_payload
 from kp_simulator import (
@@ -84,6 +85,27 @@ class AiOptions(BaseModel):
 
 class TestKeyRequest(AiOptions):
     provider: AiProvider
+
+class FspScenario(BaseModel):
+    title: str = Field(max_length=300)
+    situation: str = Field(max_length=3000)
+    facts: List[Annotated[str, Field(max_length=500)]] = Field(default=[], max_length=12)
+    tasks: List[Annotated[str, Field(max_length=500)]] = Field(max_length=8)
+    partner: str = Field(default="", max_length=300)
+    partner_notes: str = Field(default="", max_length=3000)
+    opening: str = Field(default="", max_length=600)
+
+class FspMessage(BaseModel):
+    role: Literal["user", "partner"]
+    text: str = Field(min_length=1, max_length=6000)
+
+class FspGenerateRequest(AiOptions):
+    part: Literal["t1", "t2a", "t2b", "t3"]
+
+class FspTalkRequest(FspGenerateRequest):
+    scenario: FspScenario
+    messages: List[FspMessage] = Field(min_length=1, max_length=80)
+    language: Literal["tr", "de"] = "tr"
 
 class GenerateCaseExamRequest(AiOptions):
     topic: Optional[str] = "Klinik Acil Vaka"
@@ -1430,6 +1452,37 @@ def delete_kp_attempt_endpoint(attempt_id: str, current_user: dict = Depends(get
     if not delete_kp_attempt(attempt_id, user_id=current_user["id"]):
         raise HTTPException(status_code=404, detail="Kayıt bulunamadı.")
     return {"success": True}
+
+# ----------------- FSP (Fachsprachenprüfung ATA, Bayern) -----------------
+
+def fsp_ai_args(req: AiOptions, user_id: str) -> dict:
+    api_key = get_provider_api_key(req.api_key, req.provider, user_id)
+    if not api_key or len(api_key.strip()) < 10:
+        raise HTTPException(status_code=503, detail="AI API anahtarı tanımlı değil. Yapay zeka ayarlarından anahtarınızı ekleyin.")
+    return {"api_key": api_key, "provider": req.provider,
+            "model_name": req.model_name or get_effective_model_name(user_id=user_id)}
+
+def fsp_messages(req: FspTalkRequest) -> list:
+    messages = [m.model_dump() for m in req.messages]
+    if not any(m["role"] == "user" for m in messages):
+        raise HTTPException(status_code=400, detail="Önce bir yanıt yazın.")
+    return messages
+
+@app.post("/api/fsp/scenario")
+async def fsp_scenario_endpoint(req: FspGenerateRequest, current_user: dict = Depends(get_current_user)):
+    return {"scenario": await fsp_trainer.generate_scenario(req.part, **fsp_ai_args(req, current_user["id"]))}
+
+@app.post("/api/fsp/reply")
+async def fsp_reply_endpoint(req: FspTalkRequest, current_user: dict = Depends(get_current_user)):
+    messages = fsp_messages(req)
+    return {"reply": await fsp_trainer.partner_reply(
+        req.part, req.scenario.model_dump(), messages, **fsp_ai_args(req, current_user["id"]))}
+
+@app.post("/api/fsp/evaluate")
+async def fsp_evaluate_endpoint(req: FspTalkRequest, current_user: dict = Depends(get_current_user)):
+    messages = fsp_messages(req)
+    return {"result": await fsp_trainer.evaluate(
+        req.part, req.scenario.model_dump(), messages, req.language, **fsp_ai_args(req, current_user["id"]))}
 
 FRONTEND_DIST = Path(__file__).resolve().parent.parent / "frontend" / "dist"
 if FRONTEND_DIST.exists():

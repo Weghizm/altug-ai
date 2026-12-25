@@ -1,0 +1,218 @@
+import React, { useState } from 'react';
+import { BookOpen, ExternalLink, Info, MessagesSquare, Settings2 } from 'lucide-react';
+import { PROVIDERS, useAiSettings } from '../aiSettings';
+import { CHECKED_ON, EXAM_PARTS, INFO_SECTIONS, KEY_FACTS, PHRASES, PLAIN_TERMS, SCORE_TABLE, SOURCES } from '../fspContent';
+import AiSettingsPanel from './AiSettingsPanel';
+import FspPractice from './FspPractice';
+
+const CARD = 'rounded-2xl bg-slate-900 border border-slate-800 p-4 sm:p-5';
+const HEADING = 'text-sm font-bold text-slate-100';
+
+function SourceLinks({ ids }) {
+  return (
+    <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[11px]">
+      {ids.map((id) => (
+        <a key={id} href={SOURCES[id].url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-teal-300 hover:underline">
+          {SOURCES[id].label}<ExternalLink className="w-3 h-3" />
+        </a>
+      ))}
+    </p>
+  );
+}
+
+function ScoreTable({ title, table, isDe }) {
+  return (
+    <table className="w-full text-xs">
+      <caption className="pb-2 text-left font-bold text-slate-200">{title}</caption>
+      <tbody lang="de" className="divide-y divide-slate-800 text-slate-300">
+        {table.rows.map(([name, points]) => (
+          <tr key={name}><td className="py-1.5 pr-3">{name}</td><td className="py-1.5 text-right font-semibold">{points}</td></tr>
+        ))}
+      </tbody>
+      <tfoot>
+        <tr className="border-t border-slate-600 font-bold text-slate-100">
+          <td className="py-2 pr-3">{isDe ? `Bestanden ab ${table.pass}` : `Geçme sınırı ${table.pass}`}</td>
+          <td className="py-2 text-right">{table.total}</td>
+        </tr>
+      </tfoot>
+    </table>
+  );
+}
+
+function ExamInfo({ isDe, onPractice }) {
+  const pick = ([tr, de]) => (isDe ? de : tr);
+  return (
+    <div className="space-y-4">
+      <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {KEY_FACTS.map(([label, value]) => (
+          <div key={label[1]} className={CARD}>
+            <dt className="text-[11px] text-slate-400">{pick(label)}</dt>
+            <dd className="mt-1 text-sm font-bold text-slate-100">{pick(value)}</dd>
+          </div>
+        ))}
+      </dl>
+
+      <section className={CARD}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className={HEADING}>{isDe ? 'Aufbau der Prüfung' : 'Sınavın yapısı'}</h2>
+          <button type="button" onClick={onPractice} className="rounded-xl bg-teal-600 px-4 py-2 text-xs font-bold text-white hover:bg-teal-500">
+            {isDe ? 'Jetzt üben' : 'Pratik yap'}
+          </button>
+        </div>
+        <ul className="mt-3 divide-y divide-slate-800">
+          {EXAM_PARTS.map((part) => (
+            <li key={part.id} className="flex gap-4 py-3 text-xs">
+              <span className="w-14 shrink-0 font-bold text-teal-300">{part.short}</span>
+              <div className="min-w-0 flex-1">
+                <p lang="de" className="font-semibold text-slate-200">{part.name}</p>
+                <p className="mt-0.5 text-slate-400">{pick(part.text)}</p>
+              </div>
+              <span className="shrink-0 text-slate-300">{part.minutes} {isDe ? 'Min.' : 'dk'}</span>
+            </li>
+          ))}
+        </ul>
+        <SourceLinks ids={['page', 'example']} />
+      </section>
+
+      <section className={CARD}>
+        <h2 className={HEADING}>{isDe ? 'Punkteverteilung' : 'Puan dağılımı'}</h2>
+        <div className="mt-3 grid items-start gap-6 md:grid-cols-2">
+          <ScoreTable title={isDe ? 'Mündlich' : 'Sözlü'} table={SCORE_TABLE.oral} isDe={isDe} />
+          <ScoreTable title={isDe ? 'Schriftlich' : 'Yazılı'} table={SCORE_TABLE.written} isDe={isDe} />
+        </div>
+        <SourceLinks ids={['criteria']} />
+      </section>
+
+      <div className="grid items-start gap-4 lg:grid-cols-2">
+        {INFO_SECTIONS.map((section) => {
+          const List = section.steps ? 'ol' : 'ul';
+          return (
+            <section key={section.title[1]} className={CARD}>
+              <h2 className={HEADING}>{pick(section.title)}</h2>
+              <List className={`mt-3 space-y-2 pl-4 text-xs leading-relaxed text-slate-300 ${section.steps ? 'list-decimal' : 'list-disc'}`}>
+                {section.items.map((item) => <li key={item[1]} className="break-words">{pick(item)}</li>)}
+              </List>
+              <SourceLinks ids={section.sources} />
+            </section>
+          );
+        })}
+        <section className={CARD}>
+          <h2 className={HEADING}>{isDe ? 'Offizielle Dokumente' : 'Resmi belgeler'}</h2>
+          <ul className="mt-3 space-y-2 text-xs">
+            {Object.values(SOURCES).map((source) => (
+              <li key={source.url} className="flex flex-wrap justify-between gap-x-3">
+                <a href={source.url} target="_blank" rel="noreferrer" className="text-teal-300 hover:underline">{source.label}</a>
+                <span className="text-slate-500">Stand {source.stand}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-3 text-[11px] text-slate-400">
+            {isDe
+              ? `Zuletzt geprüft am ${CHECKED_ON}. Vor der Anmeldung bitte die LfP-Seite ansehen.`
+              : `Son kontrol ${CHECKED_ON}. Kayıttan önce LfP sayfasına tekrar bak.`}
+          </p>
+        </section>
+      </div>
+    </div>
+  );
+}
+
+function PhraseBook({ isDe }) {
+  return (
+    <div className="space-y-4">
+      {EXAM_PARTS.map((part) => (
+        <section key={part.id} className={CARD}>
+          <h2 lang="de" className={HEADING}>{part.short}: {part.name}</h2>
+          <ul className="mt-3 divide-y divide-slate-800">
+            {PHRASES[part.id].map(([de, tr]) => (
+              <li key={de} className="py-2.5">
+                <p lang="de" className="text-sm text-slate-100">{de}</p>
+                {!isDe && <p className="mt-0.5 text-xs text-slate-400">{tr}</p>}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+      <section className={CARD}>
+        <h2 className={HEADING}>{isDe ? 'Fachbegriffe patientengerecht erklären' : 'Terimleri hastaya anlatma'}</h2>
+        <ul className="mt-3 divide-y divide-slate-800">
+          {PLAIN_TERMS.map(([term, plain, tr]) => (
+            <li key={term} className="grid gap-x-4 py-2.5 text-xs sm:grid-cols-[14rem_1fr]">
+              <span lang="de" className="font-bold text-slate-100">{term}</span>
+              <span className="text-slate-300"><span lang="de">{plain}</span>{!isDe && <span className="text-slate-500"> · {tr}</span>}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </div>
+  );
+}
+
+export default function FspHub({ lang = 'tr', currentUser, providerKeys, onSettingsChanged }) {
+  const isDe = lang === 'de';
+  const [section, setSection] = useState('info');
+  const [practiceOpened, setPracticeOpened] = useState(false);
+  const [showAiPanel, setShowAiPanel] = useState(false);
+  const ai = useAiSettings({ user: currentUser, providerKeys, onSettingsChanged });
+
+  const sections = [
+    { id: 'info', icon: Info, label: isDe ? 'Prüfungsinfo' : 'Sınav Bilgisi' },
+    { id: 'practice', icon: MessagesSquare, label: isDe ? 'Üben' : 'Pratik Yap' },
+    { id: 'phrases', icon: BookOpen, label: isDe ? 'Redemittel' : 'Kalıplar' },
+  ];
+
+  const open = (id) => {
+    setSection(id);
+    if (id === 'practice') setPracticeOpened(true);
+  };
+
+  const ensureKey = () => {
+    if (!ai.isMissing) return true;
+    setShowAiPanel(true);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    return false;
+  };
+
+  return (
+    <div className="space-y-6 pb-16">
+      <div className="no-print rounded-2xl bg-slate-900 border border-slate-800">
+        <div className="p-4 sm:p-5 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+          <div>
+            <h1 className="text-lg sm:text-xl font-black text-slate-100">
+              {isDe ? 'FSP für ATA in Bayern' : 'FSP: ATA Dil Sınavı, Bayern'}
+            </h1>
+            <p className="text-xs text-slate-400 mt-0.5">Fachsprachenprüfung · Bayerisches Landesamt für Pflege (LfP)</p>
+          </div>
+          {section === 'practice' && (
+            <button type="button" onClick={() => setShowAiPanel((o) => !o)} aria-expanded={showAiPanel}
+              className="self-start inline-flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold border border-slate-700 bg-slate-950 hover:border-slate-500 text-slate-200">
+              <span className={`w-2 h-2 rounded-full ${ai.isMissing ? 'bg-amber-400' : 'bg-emerald-400'}`} />
+              {PROVIDERS[ai.provider].name}
+              <Settings2 className="w-3.5 h-3.5 text-slate-400" />
+            </button>
+          )}
+        </div>
+        <nav aria-label={isDe ? 'FSP-Bereiche' : 'FSP bölümleri'} className="grid grid-cols-3 gap-1 p-1.5 border-t border-slate-800">
+          {sections.map(({ id, icon: Icon, label }) => (
+            <button key={id} type="button" onClick={() => open(id)} aria-current={section === id ? 'page' : undefined}
+              className={`min-w-0 flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 px-1 sm:px-3 py-2.5 rounded-xl text-[11px] sm:text-xs font-semibold transition-colors ${
+                section === id ? 'bg-teal-600 text-white' : 'text-slate-400 hover:text-slate-100 hover:bg-slate-800'
+              }`}>
+              <Icon className="w-4 h-4 shrink-0" />{label}
+            </button>
+          ))}
+        </nav>
+      </div>
+
+      {section === 'practice' && showAiPanel && <AiSettingsPanel ai={ai} lang={lang} onClose={() => setShowAiPanel(false)} />}
+
+      {section === 'info' && <ExamInfo isDe={isDe} onPractice={() => open('practice')} />}
+      {practiceOpened && (
+        <div className={section === 'practice' ? '' : 'hidden'}>
+          <FspPractice lang={lang} aiPayload={ai.payload} ensureKey={ensureKey} />
+        </div>
+      )}
+      {section === 'phrases' && <PhraseBook isDe={isDe} />}
+    </div>
+  );
+}

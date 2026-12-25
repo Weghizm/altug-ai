@@ -13,6 +13,7 @@ import SettingsModal from './components/SettingsModal';
 import AiChat from './components/AiChat';
 import KenntnispruefungHub from './components/KenntnispruefungHub';
 import { Loader2, Sparkles, BookOpen, AlertCircle, ArrowRight, ShieldCheck, CheckCircle2 } from 'lucide-react';
+import FspHub from './components/FspHub';
 import { translations } from './i18n';
 import { restoreDeviceKeys } from './aiSettings';
 import { deleteDeviceBook, saveDeviceBook, syncDeviceBooks, usesDeviceBooks } from './deviceBooks';
@@ -443,6 +444,15 @@ export default function App() {
             lang={lang}
             documents={documents}
             selectedDocId={selectedDocId}
+            currentUser={currentUser}
+            providerKeys={settings?.provider_keys}
+            onSettingsChanged={fetchSettings}
+          />
+        )}
+
+        {activeTab === 'fsp' && (
+          <FspHub
+            lang={lang}
             currentUser={currentUser}
             providerKeys={settings?.provider_keys}
             onSettingsChanged={fetchSettings}

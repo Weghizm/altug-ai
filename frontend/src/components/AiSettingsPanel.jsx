@@ -87,7 +87,7 @@ export default function AiSettingsPanel({ ai, lang, onClose }) {
         <div>
           <h2 className="text-sm font-bold text-slate-100">{isDe ? 'KI-Einstellungen' : 'Yapay zeka ayarları'}</h2>
           <p className="text-xs text-slate-400 mt-0.5">
-            {isDe ? 'Gilt für alle Bereiche in V2.' : "V2'deki tüm bölümlerde geçerlidir."}
+            {isDe ? 'Gilt für V2 und FSP.' : "V2 ve FSP bölümlerinde geçerlidir."}
           </p>
         </div>
         <button type="button" onClick={onClose} aria-label={isDe ? 'Schließen' : 'Kapat'}
