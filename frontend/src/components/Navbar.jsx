@@ -1,5 +1,5 @@
 import React from 'react';
-import { BookOpen, FileText, Settings, Sparkles, MessageSquare, Stethoscope, Globe, Award, LogOut, User, ShieldCheck } from 'lucide-react';
+import { BookOpen, FileText, Settings, Sparkles, MessageSquare, Stethoscope, Globe, Award, LogOut, User, ShieldCheck, BriefcaseMedical } from 'lucide-react';
 import { translations } from '../i18n';
 import { LANGUAGES } from '../i18nRuntime';
 
@@ -12,6 +12,7 @@ export default function Navbar({ activeTab, setActiveTab, hasApiKey, onOpenSetti
     { id: 'chat', label: t.tabChat, icon: MessageSquare },
     { id: 'documents', label: t.tabDocuments, icon: BookOpen },
     { id: 'quizzes', label: t.tabQuizzes, icon: FileText },
+    { id: 'doctors', label: lang === 'de' ? 'Für Ärzte' : 'Doktorlar için', short: lang === 'de' ? 'Ärzte' : 'Doktor', icon: BriefcaseMedical },
     ...(currentUser?.role === 'admin' ? [{ id: 'admin', label: 'Admin', icon: ShieldCheck }] : []),
   ];
 
@@ -27,14 +28,14 @@ export default function Navbar({ activeTab, setActiveTab, hasApiKey, onOpenSetti
               <Stethoscope className="w-5 h-5 text-white" />
             </div>
             <div>
-              <span className="font-bold text-base sm:text-lg text-white">
+              <span className="font-bold text-base sm:text-lg text-white whitespace-nowrap">
                 Sınav Asistanı
               </span>
             </div>
           </div>
 
           {/* Masaüstü Navigasyon */}
-          <nav className="hidden md:flex items-center space-x-1">
+          <nav className="hidden xl:flex items-center space-x-1">
             {navItems.map((item) => {
               const Icon = item.icon;
               const isActive = activeTab === item.id;
@@ -42,7 +43,7 @@ export default function Navbar({ activeTab, setActiveTab, hasApiKey, onOpenSetti
                 <button
                   key={item.id}
                   onClick={() => setActiveTab(item.id)}
-                  className={`flex items-center space-x-1.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
+                  className={`flex items-center space-x-1.5 px-2.5 py-2 rounded-xl text-xs whitespace-nowrap font-semibold transition-all ${
                     isActive
                       ? 'bg-teal-500/15 text-teal-200'
                       : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
@@ -107,7 +108,7 @@ export default function Navbar({ activeTab, setActiveTab, hasApiKey, onOpenSetti
       </header>
 
       {/* MOBİL ALT NAVİGASYON BARI (Telefonlarda başparmakla kolay geçiş) */}
-      <div className="md:hidden no-print fixed bottom-0 start-0 end-0 z-50 bg-slate-950/95 backdrop-blur-xl border-t border-slate-800 px-2 py-1.5 flex items-center justify-around">
+      <div className="xl:hidden no-print fixed bottom-0 start-0 end-0 z-50 bg-slate-950/95 backdrop-blur-xl border-t border-slate-800 px-1 py-1.5 flex items-center">
         {navItems.map((item) => {
           const Icon = item.icon;
           const isActive = activeTab === item.id;
@@ -115,14 +116,14 @@ export default function Navbar({ activeTab, setActiveTab, hasApiKey, onOpenSetti
             <button
               key={item.id}
               onClick={() => setActiveTab(item.id)}
-              className={`flex flex-col items-center justify-center p-1.5 rounded-xl transition-all ${
+              className={`flex-1 min-w-0 flex flex-col items-center justify-center px-0.5 py-1.5 rounded-xl transition-all ${
                 isActive
                   ? 'text-teal-400 font-bold scale-105'
                   : 'text-slate-400 hover:text-slate-200'
               }`}
             >
               <Icon className="w-5 h-5 mb-0.5" />
-              <span className="text-[10px] leading-tight truncate max-w-[65px]">{item.label}</span>
+              <span className="text-[10px] leading-tight truncate max-w-full">{item.short || item.label}</span>
             </button>
           );
         })}

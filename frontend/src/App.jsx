@@ -11,6 +11,7 @@ import SavedQuizzes from './components/SavedQuizzes';
 import HistoryResults from './components/HistoryResults';
 import SettingsModal from './components/SettingsModal';
 import AiChat from './components/AiChat';
+import DoctorArea from './components/DoctorArea';
 import KenntnispruefungHub from './components/KenntnispruefungHub';
 import { Loader2, Sparkles, BookOpen, AlertCircle, ArrowRight, ShieldCheck, CheckCircle2 } from 'lucide-react';
 import { translations } from './i18n';
@@ -624,6 +625,8 @@ export default function App({ initialLang = 'tr' }) {
             onDeleteQuiz={handleDeleteQuiz}
           />
         )}
+
+        {activeTab === 'doctors' && <DoctorArea lang={lang} />}
 
         {/* 6. SEKME: GEÇMİŞ & KARNE */}
         {activeTab === 'history' && (

@@ -41,6 +41,7 @@ from case_simulator import generate_12_question_case, evaluate_user_case_answers
 from ai_client import AiError, check_key
 import bescheid
 import fsp_trainer
+import doctor_license
 import rtl_pdf
 from languages import language_note
 from case_variety import generate_varied, is_generic_topic
@@ -775,6 +776,23 @@ async def test_provider_key(req: TestKeyRequest, request: Request, current_user:
         return {"ok": False, "code": "missing"}
     code = await check_key(api_key, req.provider, req.model_name or "")
     return {"ok": code == "ok", "code": code}
+
+class DoctorLicenseRequest(BaseModel):
+    code: str = Field(max_length=64)
+
+
+@app.get("/api/doctor/license")
+def doctor_license_count(current_user: dict = Depends(get_current_user)):
+    return {"active": doctor_license.active_count()}
+
+
+@app.post("/api/doctor/license")
+def check_doctor_license(req: DoctorLicenseRequest, request: Request, current_user: dict = Depends(get_current_user)):
+    ip = request.client.host if request.client else "local"
+    check_auth_rate_limit("license-user", current_user["id"], 10, 600)
+    check_auth_rate_limit("license-ip", ip, 60, 600)
+    return {"ok": doctor_license.is_valid(req.code)}
+
 
 @app.get("/api/export-pdf/{quiz_id}")
 def export_quiz_pdf(quiz_id: str, include_answers: bool = Query(True), current_user: dict = Depends(get_current_user)):
