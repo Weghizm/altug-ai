@@ -39,6 +39,7 @@ from chat_assistant import prepare_chat_context, call_gemini_chat, generate_mock
 from anamnesis_solver import solve_anamnesis_case, translate_anamnesis_analysis
 from case_simulator import generate_12_question_case, evaluate_user_case_answers, translate_case_exam
 from ai_client import AiError, check_key
+import bescheid
 import fsp_trainer
 import rtl_pdf
 from languages import has_arabic_script, language_note
@@ -1278,7 +1279,12 @@ async def export_case_pdf_endpoint(req: dict = Body(...), current_user: dict = D
 
 # ----------------- RP STUTTGART ATA KENNTNISPRÜFUNG ENDPOINTLERİ -----------------
 
+class KpArea(BaseModel):
+    id: str
+    hours: int
+
 class KpOralGenerateRequest(BaseModel):
+    areas: Optional[list[KpArea]] = None
     focus_kb: Optional[str] = "ALL"
     custom_topic: Optional[str] = ""
     doc_id: Optional[str] = None
@@ -1334,6 +1340,28 @@ def get_kp_curriculum_endpoint(current_user: dict = Depends(get_current_user)):
         "attempts": get_kp_attempts(user_id=user_id, limit=25),
     }
 
+@app.post("/api/kp/bescheid")
+async def read_bescheid_endpoint(
+    file: UploadFile = File(...),
+    provider: Optional[str] = Form(None),
+    model_name: Optional[str] = Form(None),
+    api_key: Optional[str] = Form(None),
+    current_user: dict = Depends(get_current_user),
+):
+    """Bescheid'dan eksik alanları ve saatleri okur. Dosya ve sonuç sunucuda saklanmaz."""
+    user_id = current_user["id"]
+    key = get_provider_api_key(api_key, provider, user_id)
+    if not key:
+        raise HTTPException(status_code=400, detail="AI API anahtarı tanımlı değil.")
+    data = await file.read(bescheid.MAX_BYTES + 1)
+    try:
+        plan = await bescheid.extract_plan(data, key, model_name or get_effective_model_name(user_id=user_id), provider)
+    except bescheid.BescheidError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except AiError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
+    return {"success": True, "plan": plan}
+
 @app.post("/api/kp/oral/generate")
 async def generate_kp_oral_endpoint(req: KpOralGenerateRequest, current_user: dict = Depends(get_current_user)):
     user_id = current_user["id"]
@@ -1344,6 +1372,7 @@ async def generate_kp_oral_endpoint(req: KpOralGenerateRequest, current_user: di
     model_name = req.model_name or get_effective_model_name(user_id=user_id)
     case_data = await generate_oral_case(
         focus_kb=req.focus_kb,
+        areas=[a.model_dump() for a in req.areas or []],
         custom_topic=req.custom_topic or "",
         doc_id=req.doc_id,
         doc_ids=ids,

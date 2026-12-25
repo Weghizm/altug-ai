@@ -2,7 +2,7 @@
 
 @layer base {
   body {
-    @apply bg-slate-950 text-slate-100 min-h-screen font-sans antialiased selection:bg-blue-600 selection:text-white;
+    @apply bg-slate-950 text-slate-100 min-h-screen font-sans antialiased selection:bg-teal-600 selection:text-white;
   }
 }
 

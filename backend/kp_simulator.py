@@ -26,7 +26,7 @@ def build_exam_sources(*args, **kwargs):
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 from pdf_processor import get_relevant_kp_context
 from languages import language_note
-from kp_curriculum import ORAL_KOMPETENZBEREICHE, PRACTICAL_DOMAINS, PRACTICAL_PHASES
+from kp_curriculum import ALL_KOMPETENZBEREICHE, KB_SHORT_DE, ORAL_KOMPETENZBEREICHE, PRACTICAL_DOMAINS, PRACTICAL_PHASES
 
 
 class EvaluationUnavailable(Exception):
@@ -261,6 +261,30 @@ def _load_pdf_context(
 # 1. MÜNDLICHE PRÜFUNG (SÖZLÜ SINAV) - FALLBEISPIEL & 5 KOMPETENZBEREICHE
 # ==============================================================================
 
+def oral_areas(custom: Optional[List[Dict[str, Any]]] = None) -> List[Dict[str, Any]]:
+    """Kullanıcının Bescheid'ından gelen alanlar; yoksa varsayılan 5 alan."""
+    known = {kb["id"]: kb for kb in ALL_KOMPETENZBEREICHE}
+    chosen = {}
+    for item in custom or []:
+        try:
+            hours = int(item.get("hours") or 0)
+        except (AttributeError, TypeError, ValueError):
+            continue
+        if item.get("id") in known and 0 < hours <= 3000:
+            chosen[item["id"]] = {**known[item["id"]], "hours": hours}
+    return [chosen[i] for i in sorted(chosen)] or ORAL_KOMPETENZBEREICHE
+
+
+def question_plan(areas: List[Dict[str, Any]], focus: Optional[str] = None) -> List[Dict[str, Any]]:
+    """Her alana en az bir soru verir, kalanını seçili odağa, odak yoksa saatlere göre dağıtır."""
+    total = max(len(areas), 8 if len(areas) >= 4 else 6 if len(areas) > 1 else 5)
+    counts = {kb["id"]: 1 for kb in areas}
+    for _ in range(total - len(areas)):
+        # Soru başına düşen saati en yüksek olan alan sıradaki soruyu alır.
+        counts[focus or max(areas, key=lambda kb: kb["hours"] / counts[kb["id"]])["id"]] += 1
+    return [kb for kb in areas for _ in range(counts[kb["id"]])]
+
+
 async def generate_oral_case(
     focus_kb: Optional[str] = None,
     custom_topic: str = "",
@@ -271,19 +295,36 @@ async def generate_oral_case(
     provider: Optional[str] = None,
     user_id: str = "",
     doc_ids: Optional[list] = None,
+    areas: Optional[List[Dict[str, Any]]] = None,
 ) -> Dict[str, Any]:
     if not api_key or len(api_key.strip()) < 10:
         raise HTTPException(status_code=503, detail="AI API anahtarı tanımlı değil.")
 
-    pdf_ctx, refs = build_exam_sources(doc_ids or ([doc_id] if doc_id else []), user_id, [focus_kb] if focus_kb and focus_kb != "ALL" else ["KB1","KB2","KB5","KB6","KB8"], custom_topic)
+    kbs = oral_areas(areas)
+    kb_ids = [kb["id"] for kb in kbs]
+    if focus_kb not in kb_ids:
+        focus_kb = None
+    pdf_ctx, refs = build_exam_sources(doc_ids or ([doc_id] if doc_id else []), user_id, [focus_kb] if focus_kb else kb_ids, custom_topic)
     kb_list_text = "\n".join(
         f"- {kb['id']} ({kb['code']}, {kb['hours']} Std.): {kb['title_de']}"
-        for kb in ORAL_KOMPETENZBEREICHE
+        for kb in kbs
     )
     focus_note = (
         f"Besonderer Schwerpunkt auf {focus_kb}."
-        if focus_kb and focus_kb != "ALL"
-        else "Gleichmäßige Abdeckung aller 5 Kompetenzbereiche."
+        if focus_kb
+        else "Decke alle genannten Kompetenzbereiche ab, gewichtet nach Stunden."
+    )
+    questions = question_plan(kbs, focus_kb)
+    question_json = ",\n".join(
+        f"""    {{
+      "id": "q{i}",
+      "kb_id": "{kb['id']}",
+      "kb_label": "KB {kb['id'][2:]} – {KB_SHORT_DE[kb['id']]} ({kb['hours']} Std.)",
+      "question": "Konkrete Leitfrage {i} zu diesem Fall",
+      "hints": ["Stichwort 1", "Stichwort 2"],
+      "model_answer": "Detaillierte Musterlösung"
+    }}"""
+        for i, kb in enumerate(questions, 1)
     )
     lang_instruction = (
         "Schreibe alle Felder in professionellem, prüfungstauglichem Deutsch (Fachterminologie nach DGAI/RKI/ATA-OTA-APrV)."
@@ -303,7 +344,10 @@ Schreibe KEINE kurze Zusammenfassung, sondern eine ausführliche, realitätsnahe
 - Absatz 4 (Kommunikation & Team): Die im Fallplan genannte Kommunikations-/Teamsituation.
 - Absatz 5 (Hygiene): Der im Fallplan genannte Hygieneaspekt mit seinen konkreten Folgen für diesen Fall.
 
-Erstelle dazu genau 5 bis 6 prägnante LEITFRAGEN / IMPULSFRAGEN über die 5 Kompetenzbereiche (KB1, KB2, KB5, KB6, KB8 — jede Frage mit eigener eindeutiger "id" wie "q1", "q2", ... und kompakter Musterlösung in maximal 2 Sätzen).
+Der Prüfling wird NUR in diesen Kompetenzbereichen geprüft:
+{kb_list_text}
+
+Erstelle dazu genau {len(questions)} prägnante LEITFRAGEN / IMPULSFRAGEN ausschließlich zu diesen Bereichen, verteilt wie im JSON unten (jede Frage mit eigener eindeutiger "id" und kompakter Musterlösung in maximal 2 Sätzen).
 
 {focus_note}
 {f"GEWÜNSCHTES FALLTHEMA / EINGRIFF (STRENG BEACHTEN): {custom_topic}" if custom_topic.strip() else "Der Eingriff ist im Fallplan unten festgelegt."}
@@ -322,70 +366,7 @@ Antworte AUSSCHLIESSLICH als reines JSON:
     "4 strukturierte Stichpunkte für die Vorbereitungszeit"
   ],
   "questions": [
-    {{
-      "id": "q1",
-      "kb_id": "KB1",
-      "kb_label": "KB 1 – Strukturieren, Planen & Ausführen (200 Std.)",
-      "question": "Konkrete Leitfrage 1 zu diesem Fall",
-      "hints": ["Stichwort 1", "Stichwort 2"],
-      "model_answer": "Detaillierte Musterlösung"
-    }},
-    {{
-      "id": "q2",
-      "kb_id": "KB1",
-      "kb_label": "KB 1 – Patientensicherheit & Ablauf",
-      "question": "Konkrete Leitfrage 2 zu diesem Fall",
-      "hints": ["Stichwort 1", "Stichwort 2"],
-      "model_answer": "Detaillierte Musterlösung"
-    }},
-    {{
-      "id": "q3",
-      "kb_id": "KB2",
-      "kb_label": "KB 2 – Diagnostik, Therapie & Pharmakologie (100 Std.)",
-      "question": "Konkrete Leitfrage 3 zu diesem Fall",
-      "hints": ["Stichwort 1", "Stichwort 2"],
-      "model_answer": "Detaillierte Musterlösung"
-    }},
-    {{
-      "id": "q4",
-      "kb_id": "KB2",
-      "kb_label": "KB 2 – Komplikations- & Atemwegsmanagement",
-      "question": "Konkrete Leitfrage 4 zu diesem Fall",
-      "hints": ["Stichwort 1", "Stichwort 2"],
-      "model_answer": "Detaillierte Musterlösung"
-    }},
-    {{
-      "id": "q5",
-      "kb_id": "KB5",
-      "kb_label": "KB 5 – Rechtliche Vorgaben & Qualität (50 Std.)",
-      "question": "Konkrete Leitfrage 5 zu diesem Fall",
-      "hints": ["Stichwort 1", "Stichwort 2"],
-      "model_answer": "Detaillierte Musterlösung"
-    }},
-    {{
-      "id": "q6",
-      "kb_id": "KB6",
-      "kb_label": "KB 6 – Kommunikation & Teamkonflikt (50 Std.)",
-      "question": "Konkrete Leitfrage 6 zu diesem Fall",
-      "hints": ["Stichwort 1", "Stichwort 2"],
-      "model_answer": "Detaillierte Musterlösung"
-    }},
-    {{
-      "id": "q7",
-      "kb_id": "KB8",
-      "kb_label": "KB 8 – Hygiene & Infektionsschutz (50 Std.)",
-      "question": "Konkrete Leitfrage 7 zu diesem Fall",
-      "hints": ["Stichwort 1", "Stichwort 2"],
-      "model_answer": "Detaillierte Musterlösung"
-    }},
-    {{
-      "id": "q8",
-      "kb_id": "KB8",
-      "kb_label": "KB 8 – Händehygiene & AEMP/ZSVA (50 Std.)",
-      "question": "Konkrete Leitfrage 8 zu diesem Fall",
-      "hints": ["Stichwort 1", "Stichwort 2"],
-      "model_answer": "Detaillierte Musterlösung"
-    }}
+{question_json}
   ]
 }}"""
 
@@ -396,6 +377,11 @@ Antworte AUSSCHLIESSLICH als reines JSON:
     try:
         res, similar = await generate_varied(
             user_id, "oral", call, lambda r: (r.get("title", ""), r.get("patient_vignette", "")), topic=custom_topic)
+        # Model listede olmayan alandan soru eklerse çıkar.
+        items = [q for q in res.get("questions") or [] if isinstance(q, dict)]
+        for q in items:
+            q["kb_id"] = re.sub(r"\W", "", str(q.get("kb_id", ""))).upper()
+        res["questions"] = [q for q in items if q["kb_id"] in kb_ids] or items
         # Kimliği model değil sunucu verir; model şablondaki "oral-..." değerini kopyalayabiliyor.
         res["case_id"] = f"oral-{uuid.uuid4().hex[:8]}"
         res["similar_to_previous"] = similar

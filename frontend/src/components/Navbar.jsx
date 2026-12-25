@@ -23,11 +23,11 @@ export default function Navbar({ activeTab, setActiveTab, hasApiKey, onOpenSetti
           
           {/* Logo */}
           <div className="flex items-center space-x-2.5 cursor-pointer" onClick={() => setActiveTab('kp')}>
-            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-tr from-teal-500 via-blue-600 to-indigo-600 flex items-center justify-center shadow-lg shadow-teal-500/20">
+            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-teal-600 flex items-center justify-center">
               <Stethoscope className="w-5 h-5 text-white" />
             </div>
             <div>
-              <span className="font-black text-base sm:text-lg bg-gradient-to-r from-teal-300 via-blue-300 to-indigo-300 bg-clip-text text-transparent">
+              <span className="font-bold text-base sm:text-lg text-white">
                 Sınav Asistanı
               </span>
             </div>
@@ -44,11 +44,11 @@ export default function Navbar({ activeTab, setActiveTab, hasApiKey, onOpenSetti
                   onClick={() => setActiveTab(item.id)}
                   className={`flex items-center space-x-1.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
                     isActive
-                      ? 'bg-blue-600/20 text-blue-300 border border-blue-500/30 shadow-inner'
+                      ? 'bg-teal-500/15 text-teal-200'
                       : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
                   }`}
                 >
-                  <Icon className={`w-3.5 h-3.5 ${isActive ? 'text-blue-400' : 'text-slate-400'}`} />
+                  <Icon className={`w-3.5 h-3.5 ${isActive ? 'text-teal-300' : 'text-slate-400'}`} />
                   <span>{item.label}</span>
                 </button>
               );

@@ -395,7 +395,7 @@ export default function App({ initialLang = 'tr' }) {
   const activeDoc = documents.find((d) => d.id === selectedDocId);
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
+    <div className="min-h-screen bg-linear-to-b from-slate-900 to-slate-950 to-[480px] text-slate-100 flex flex-col">
       
       {/* Üst Menü / Navbar */}
       <Navbar

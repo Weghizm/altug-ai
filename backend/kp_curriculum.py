@@ -88,6 +88,60 @@ ORAL_KOMPETENZBEREICHE = [
     },
 ]
 
+# Kısa adlar soru etiketlerinde kullanılır.
+KB_SHORT_DE = {
+    "KB1": "Strukturieren, Planen & Ausführen",
+    "KB2": "Diagnostik, Therapie & Pharmakologie",
+    "KB3": "Interprofessionelles Handeln",
+    "KB4": "Berufliche Entwicklung & Selbstverständnis",
+    "KB5": "Rechtliche Vorgaben & Qualität",
+    "KB6": "Kommunikation",
+    "KB7": "Krisen- & Katastrophensituationen",
+    "KB8": "Hygiene & Infektionsschutz",
+}
+
+# Varsayılan sınav planında yer almayan, ama bir Bescheid'da çıkabilecek alanlar.
+# Saatleri kişiye göre değişir, bu yüzden varsayılan saat yoktur.
+EXTRA_KOMPETENZBEREICHE = [
+    {
+        "id": "KB3",
+        "code": "Kompetenzbereich 3",
+        "hours": 0,
+        "title_de": "Interdisziplinäres und interprofessionelles Handeln verantwortlich mitgestalten",
+        "title_tr": "Disiplinler ve meslekler arası çalışmayı sorumlulukla birlikte yürütme",
+        "focus_topics": [
+            "Zusammenarbeit im OP-Team (ATA, OTA, Pflege, Ärzte)",
+            "Schnittstellen & strukturierte Übergaben",
+            "Konfliktlösung & Crew Resource Management (CRM)",
+        ],
+    },
+    {
+        "id": "KB4",
+        "code": "Kompetenzbereich 4",
+        "hours": 0,
+        "title_de": "Verantwortung für die Entwicklung der eigenen Persönlichkeit übernehmen (lebenslanges Lernen), berufliches Selbstverständnis entwickeln und berufliche Anforderungen bewältigen",
+        "title_tr": "Kişisel gelişim ve yaşam boyu öğrenme, mesleki kimlik ve mesleki yükle baş etme",
+        "focus_topics": [
+            "Fortbildung & evidenzbasiertes Arbeiten",
+            "Reflexion des eigenen Handelns & Anleitung von Auszubildenden",
+            "Stressbewältigung & Gesundheitsschutz",
+        ],
+    },
+    {
+        "id": "KB7",
+        "code": "Kompetenzbereich 7",
+        "hours": 0,
+        "title_de": "In lebensbedrohlichen Krisen- und Katastrophensituationen zielgerichtet handeln",
+        "title_tr": "Hayatı tehdit eden kriz ve afet durumlarında hedefe yönelik davranma",
+        "focus_topics": [
+            "Reanimation (ERC) & Notfallteam",
+            "Brandschutz & Evakuierung im OP",
+            "Massenanfall von Verletzten & Ausfall von Strom oder Gasen",
+        ],
+    },
+]
+ALL_KOMPETENZBEREICHE = sorted(ORAL_KOMPETENZBEREICHE + EXTRA_KOMPETENZBEREICHE, key=lambda kb: kb["id"])
+
 PRACTICAL_DOMAINS = [
     {
         "id": "viszeral_gefaess",
@@ -171,6 +225,7 @@ def get_curriculum_payload() -> dict:
     return {
         "config": RP_STUTTGART_CONFIG,
         "oral_kompetenzbereiche": ORAL_KOMPETENZBEREICHE,
+        "all_kompetenzbereiche": ALL_KOMPETENZBEREICHE,
         "practical_domains": PRACTICAL_DOMAINS,
         "practical_phases": PRACTICAL_PHASES,
     }

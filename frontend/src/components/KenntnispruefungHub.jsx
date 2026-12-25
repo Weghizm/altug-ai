@@ -5,6 +5,8 @@ import AiSettingsPanel from './AiSettingsPanel';
 import AnamnesisSolver from './AnamnesisSolver';
 import CaseSimulator from './CaseSimulator';
 import FspHub from './FspHub';
+import KpOverview from './KpOverview';
+import { readPlan, storePlan } from '../bescheidPlan';
 import {
   CheckCircle2, XCircle, Clock, Stethoscope,
   Activity, ShieldAlert, Sparkles, ChevronRight, RotateCcw,
@@ -24,6 +26,8 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
   // Shared generation options
   const [examLang, setExamLang] = useState(lang);
   const [docIds, setDocIds] = useState(selectedDocId ? [selectedDocId] : []);
+
+  const [plan, setPlan] = useState(readPlan);
 
   // Oral exam states
   const [focusKb, setFocusKb] = useState('ALL');
@@ -197,6 +201,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           focus_kb: targetKb,
+          areas: plan?.areas,
           custom_topic: oralTopic,
           doc_ids: docIds,
           language: examLang,
@@ -329,20 +334,28 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
     }
   };
 
-  const kbs = curriculum?.oral_kompetenzbereiche || [];
+  // Kullanıcının Bescheid'ı girilmişse onun alanları ve saatleri, yoksa varsayılan plan geçerli.
+  const kbs = plan?.areas.length
+    ? plan.areas.flatMap(({ id, hours }) => {
+        const kb = curriculum?.all_kompetenzbereiche?.find((k) => k.id === id);
+        return kb ? [{ ...kb, hours }] : [];
+      })
+    : curriculum?.oral_kompetenzbereiche || [];
   const domains = curriculum?.practical_domains || [];
 
-  const passedPracticalDomainsCount = domains.filter(
-    (d) => (progress?.practical_stats?.[d.id]?.passed_count || 0) > 0
-  ).length;
+  const savePlan = (next) => {
+    storePlan(next);
+    setPlan(next);
+    setFocusKb('ALL');
+  };
 
   return (
     <div className="space-y-6 pb-16">
       {/* BAŞLIK VE BÖLÜM MENÜSÜ */}
-      <div className="no-print rounded-2xl bg-slate-900 border border-slate-800">
+      <div className="no-print rounded-2xl bg-slate-900/80 border border-slate-800 shadow-lg shadow-black/20">
         <div className="p-4 sm:p-5 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
           <div>
-            <h1 className="text-lg sm:text-xl font-black text-slate-100">
+            <h1 className="text-xl sm:text-2xl font-bold text-white">
               {subMode === 'fsp'
                 ? (isDe ? 'FSP für ATA' : 'FSP: ATA Dil Sınavı')
                 : (isDe ? 'ATA Kenntnisprüfung' : 'ATA Denklik Sınavı')}
@@ -372,7 +385,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
                           <span>{d.filename}</span>
                         </label>
                       ))}
-                      <button type="button" className="mt-2 text-xs text-blue-300" onClick={() => setDocIds([])}>
+                      <button type="button" className="mt-2 text-xs text-teal-300" onClick={() => setDocIds([])}>
                         {isDe ? 'Auswahl löschen' : 'Seçimi temizle'}
                       </button>
                     </div>
@@ -467,232 +480,29 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
         </div>
       )}
 
-      {/* ==================== 1. OVERVIEW / DEFIZITBESCHEID ==================== */}
+      {/* ==================== 1. GENEL BAKIŞ ==================== */}
       {subMode === 'overview' && (
-        <div className="space-y-6">
-          {loadingInit ? (
-            <div className="text-center py-12 text-xs text-slate-400">
-              {isDe ? 'Lade Defizitbescheid-Daten...' : 'Denklik bildirimi verileri yükleniyor...'}
-            </div>
-          ) : (
-            <>
-              {/* ÖZET KARTLARI */}
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div className="rounded-2xl bg-slate-900/90 border border-slate-800 p-4">
-                  <div className="text-xs text-slate-400 font-medium">
-                    {isDe ? 'Mündliche Simulationen' : 'Sözlü Sınav Denemeleri'}
-                  </div>
-                  <div className="text-2xl font-black text-blue-400 mt-1">
-                    {progress?.oral_passed_count || 0} / {progress?.oral_count || 0}{' '}
-                    <span className="text-xs font-semibold text-slate-400">
-                      {isDe ? 'bestanden' : 'geçti'}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="rounded-2xl bg-slate-900/90 border border-slate-800 p-4">
-                  <div className="text-xs text-slate-400 font-medium">
-                    {isDe ? 'Praktische Bereiche (Ziel: 2/4)' : 'Pratik Alanlar (Hedef: 2/4)'}
-                  </div>
-                  <div className="text-2xl font-black text-indigo-400 mt-1">
-                    {passedPracticalDomainsCount} / 4{' '}
-                    <span className="text-xs font-semibold text-slate-400">
-                      {isDe ? 'Bereiche bestanden' : 'alan geçildi'}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="rounded-2xl bg-slate-900/90 border border-slate-800 p-4">
-                  <div className="text-xs text-slate-400 font-medium">
-                    {isDe ? 'Prüfungsformat (ATA-OTA-APrV)' : 'Sınav Formatı (ATA-OTA-APrV)'}
-                  </div>
-                  <div className="text-sm font-bold text-teal-300 mt-1.5">
-                    {isDe ? 'Mündlich 45–60 Min. + Praktisch' : 'Sözlü 45–60 dk + Pratik'}
-                  </div>
-                  <div className="text-[11px] text-slate-500 mt-0.5">
-                    {isDe ? '2 von 4 Bereichen, je max. 120 Min. • Bestanden bis Note 4,0' : '4 alandan 2 durum, her biri en çok 120 dk • Geçme notu en az 4,0'}
-                  </div>
-                </div>
-              </div>
-
-              {/* 5 KOMPETENZBEREICHE */}
-              <div className="rounded-2xl bg-slate-900/90 border border-slate-800 p-5 space-y-4">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h2 className="text-base font-bold text-slate-100">
-                      {isDe
-                        ? 'Mündlicher Teil: 5 Kompetenzbereiche (§ 69 ATA-OTA-APrV)'
-                        : 'Sözlü Bölüm: 5 Yetkinlik Alanı (§ 69 ATA-OTA-APrV)'}
-                    </h2>
-                    <p className="text-xs text-slate-400">
-                      {isDe
-                        ? 'Theoretischer Referenzumfang: 450 Std. verteilt auf diese 5 Bereiche'
-                        : 'Teorik referans kapsamı (450 saat) bu 5 yetkinlik alanına göre değerlendirilir'}
-                    </p>
-                  </div>
-                  <button
-                    onClick={() => handleGenerateOral('ALL')}
-                    className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold flex items-center space-x-1.5"
-                  >
-                    <Sparkles className="w-3.5 h-3.5" />
-                    <span>{isDe ? 'Komplette Simulation starten' : 'Tam Sözlü Sınav Başlat'}</span>
-                  </button>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                  {kbs.map((kb) => {
-                    const stat = progress?.kb_stats?.[kb.id];
-                    return (
-                      <div
-                        key={kb.id}
-                        className="rounded-xl bg-slate-950/70 border border-slate-800 p-3.5 flex flex-col justify-between space-y-3"
-                      >
-                        <div className="space-y-1.5">
-                          <div className="flex items-center justify-between">
-                            <span className="px-2 py-0.5 rounded-md bg-blue-500/15 text-blue-300 text-[11px] font-bold">
-                              {kb.id} • {kb.hours}h
-                            </span>
-                            {stat?.best_grade && (
-                              <span
-                                className={`text-[11px] font-bold px-2 py-0.5 rounded-md ${
-                                  stat.best_grade <= 4.0
-                                    ? 'bg-emerald-500/15 text-emerald-300'
-                                    : 'bg-red-500/15 text-red-300'
-                                }`}
-                              >
-                                {isDe ? 'Bestnote' : 'En İyi'}: {stat.best_grade}
-                              </span>
-                            )}
-                          </div>
-                          <div className="text-xs font-bold text-slate-200 leading-snug">
-                            {isDe ? kb.title_de : kb.title_tr}
-                          </div>
-                          <ul className="text-[11px] text-slate-400 space-y-0.5 list-disc list-inside">
-                            {kb.focus_topics.slice(0, 3).map((ft, idx) => (
-                              <li key={idx} className="truncate">{ft}</li>
-                            ))}
-                          </ul>
-                        </div>
-                        <button
-                          onClick={() => handleGenerateOral(kb.id)}
-                          className="w-full py-1.5 rounded-lg bg-slate-800 hover:bg-blue-600/30 border border-slate-700 hover:border-blue-500/40 text-xs font-semibold text-slate-200 transition-colors"
-                        >
-                          {isDe ? `${kb.id} Schwerpunkt üben` : `${kb.id} Odaklı Sınav Başlat`}
-                        </button>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* 4 PRAKTISCHE BEREICHE */}
-              <div className="rounded-2xl bg-slate-900/90 border border-slate-800 p-5 space-y-4">
-                <div>
-                  <h2 className="text-base font-bold text-slate-100">
-                    {isDe
-                      ? 'Praktischer Teil: 4 Fachbereiche (2 davon prüfungsrelevant, max. 120 Min./Situation)'
-                      : 'Pratik Bölüm: 4 Cerrahi Alan (2’si seçilir, durum başına maks. 120 dk)'}
-                  </h2>
-                  <p className="text-xs text-slate-400">
-                    {isDe
-                      ? 'Jede Situation am Patienten muss einzeln bestanden werden.'
-                      : 'Gerçek hasta üzerinde yapılan her durumun ayrı ayrı geçilmesi zorunludur.'}
-                  </p>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  {domains.map((dom) => {
-                    const stat = progress?.practical_stats?.[dom.id];
-                    const hasPassed = (stat?.passed_count || 0) > 0;
-                    return (
-                      <div
-                        key={dom.id}
-                        className={`rounded-xl border p-4 flex flex-col justify-between space-y-3 ${
-                          hasPassed
-                            ? 'bg-emerald-950/20 border-emerald-500/30'
-                            : 'bg-slate-950/70 border-slate-800'
-                        }`}
-                      >
-                        <div className="space-y-1.5">
-                          <div className="flex items-center justify-between">
-                            <span className="text-xs font-black text-indigo-300">
-                              {isDe ? dom.title_de : dom.title_tr}
-                            </span>
-                            {hasPassed ? (
-                              <span className="inline-flex items-center space-x-1 text-[11px] font-bold text-emerald-400">
-                                <CheckCircle2 className="w-3.5 h-3.5" />
-                                <span>{isDe ? 'Bestanden' : 'Geçildi'} ({stat.best_grade})</span>
-                              </span>
-                            ) : (
-                              <span className="text-[11px] text-slate-500">
-                                {stat?.attempts ? `${stat.attempts}x` : (isDe ? 'Offen' : 'Henüz yok')}
-                              </span>
-                            )}
-                          </div>
-                          <div className="text-[11px] text-slate-400">
-                            {dom.typical_ops.join(' • ')}
-                          </div>
-                        </div>
-                        <button
-                          onClick={() => handleGeneratePractical(dom.id)}
-                          className="w-full py-2 rounded-lg bg-indigo-600/20 hover:bg-indigo-600/35 border border-indigo-500/30 text-xs font-bold text-indigo-200 transition-colors"
-                        >
-                          {isDe ? 'Praktische Situation starten' : 'Bu Alanda Pratik Vaka Başlat'}
-                        </button>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* GEÇMİŞ DENEMELER */}
-              {attempts.length > 0 && (
-                <div className="rounded-2xl bg-slate-900/90 border border-slate-800 p-5 space-y-3">
-                  <h2 className="text-sm font-bold text-slate-200">
-                    {isDe ? 'Letzte Prüfungssimulationen' : 'Son Sınav Simülasyonları'}
-                  </h2>
-                  <div className="space-y-2">
-                    {attempts.slice(0, 8).map((a) => (
-                      <div
-                        key={a.id}
-                        className="flex items-center justify-between rounded-xl bg-slate-950/70 border border-slate-800 px-3.5 py-2.5 text-xs"
-                      >
-                        <div className="flex items-center space-x-3 min-w-0">
-                          <span
-                            className={`px-2 py-0.5 rounded-md font-bold text-[10px] uppercase ${
-                              a.mode === 'oral'
-                                ? 'bg-blue-500/15 text-blue-300'
-                                : 'bg-indigo-500/15 text-indigo-300'
-                            }`}
-                          >
-                            {a.mode === 'oral' ? (isDe ? 'Mündlich' : 'Sözlü') : (isDe ? 'Praktisch' : 'Pratik')}
-                          </span>
-                          <span className="font-semibold text-slate-200 truncate">{a.title}</span>
-                        </div>
-                        <div className="flex items-center space-x-3 shrink-0">
-                          <span
-                            className={`font-black ${
-                              a.passed ? 'text-emerald-400' : 'text-red-400'
-                            }`}
-                          >
-                            {a.grade.toFixed(1)} ({a.passed ? (isDe ? 'Bestanden' : 'Geçti') : (isDe ? 'Nicht best.' : 'Kaldı')})
-                          </span>
-                          <button
-                            onClick={() => handleDeleteAttempt(a.id)}
-                            className="text-slate-500 hover:text-red-400"
-                            title="Sil"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </>
-          )}
-        </div>
+        loadingInit ? (
+          <div className="text-center py-12 text-xs text-slate-400">
+            {isDe ? 'Daten werden geladen...' : 'Denklik bildirimi verileri yükleniyor...'}
+          </div>
+        ) : (
+          <KpOverview
+            isDe={isDe}
+            kbs={kbs}
+            allKbs={curriculum?.all_kompetenzbereiche || kbs}
+            domains={domains}
+            progress={progress}
+            attempts={attempts}
+            plan={plan}
+            onSavePlan={savePlan}
+            aiPayload={ai.payload}
+            ensureKey={ensureKey}
+            onOral={handleGenerateOral}
+            onPractical={handleGeneratePractical}
+            onDeleteAttempt={handleDeleteAttempt}
+          />
+        )
       )}
 
       {/* ==================== 2. MÜNDLICHE PRÜFUNG ==================== */}
@@ -710,7 +520,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
                   onChange={(e) => setFocusKb(e.target.value)}
                   className="max-w-full min-w-0 bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-slate-100"
                 >
-                  <option value="ALL">{isDe ? 'Alle 5 Kompetenzbereiche (Standard)' : '5 Alanın Tamamı (Standart)'}</option>
+                  <option value="ALL">{isDe ? 'Alle Bereiche' : 'Tüm alanlar'}</option>
                   {kbs.map((kb) => (
                     <option key={kb.id} value={kb.id}>
                       {kb.id} ({kb.hours}h)
@@ -722,7 +532,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
               <button
                 onClick={() => handleGenerateOral()}
                 disabled={oralLoading}
-                className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white text-xs font-bold flex items-center space-x-2"
+                className="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 disabled:opacity-50 text-white text-xs font-bold flex items-center space-x-2"
               >
                 <Sparkles className="w-4 h-4" />
                 <span>
@@ -745,7 +555,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
                     ? 'Optional: Eigenes Fallthema eingeben (leer = zufälliger Fall, z.B. Sectio, Knie-TEP, Cholezystektomie)...'
                     : 'İsteğe bağlı: Vaka konusu yazın (boş bırakırsanız rastgele gelir, örn: Sectio, Knie-TEP, Cholezystektomie)...'
                 }
-                className="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-blue-500"
+                className="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-teal-500"
               />
               {oralTopic && (
                 <button
@@ -764,7 +574,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
                   onClick={() => setOralTopic(chip)}
                   className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors ${
                     oralTopic === chip
-                      ? 'bg-blue-500/20 border-blue-500/50 text-blue-300'
+                      ? 'bg-teal-500/20 border-teal-500/50 text-teal-300'
                       : 'bg-slate-950/70 border-slate-800 text-slate-400 hover:text-slate-200'
                   }`}
                 >
@@ -776,7 +586,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
 
           {!oralCase && !oralLoading && (
             <div className="rounded-2xl bg-slate-900/60 border border-dashed border-slate-700 p-10 text-center space-y-2">
-              <BookOpen className="w-8 h-8 text-blue-400 mx-auto" />
+              <BookOpen className="w-8 h-8 text-teal-400 mx-auto" />
               <div className="text-sm font-bold text-slate-200">
                 {isDe
                   ? 'Mündliche Prüfung: Vorbereitungszeit → Fallbesprechung'
@@ -784,8 +594,8 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
               </div>
               <p className="text-xs text-slate-400 max-w-lg mx-auto">
                 {isDe
-                  ? 'Klicken Sie auf "Neues Fallbeispiel generieren", um ein authentisches Prüfungsgespräch über KB 1, KB 2, KB 5, KB 6 und KB 8 zu starten.'
-                  : 'KB 1, KB 2, KB 5, KB 6 ve KB 8 alanlarını kapsayan gerçekçi bir komisyon görüşmesi başlatmak için yukarıdaki butona tıklayın.'}
+                  ? `Klicken Sie oben auf den Button, um ein Prüfungsgespräch über ${kbs.map((kb) => kb.id).join(', ')} zu starten.`
+                  : `Komisyon görüşmesini başlatmak için yukarıdaki butona tıklayın. Sorulacak alanlar: ${kbs.map((kb) => kb.id).join(', ')}`}
               </p>
             </div>
           )}
@@ -793,10 +603,10 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
           {oralCase && (
             <div className="space-y-5">
               {/* Vaka Kartı */}
-              <div className="rounded-2xl bg-slate-900/90 border border-blue-500/30 p-5 space-y-3">
+              <div className="rounded-2xl bg-slate-900/90 border border-teal-500/30 p-5 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <span className="text-[11px] font-bold text-blue-400 uppercase">{oralCase.setting}</span>
+                    <span className="text-[11px] font-bold text-teal-400 uppercase">{oralCase.setting}</span>
                     <h3 className="text-lg font-black text-slate-100">{oralCase.title}</h3>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
@@ -874,7 +684,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
 
                   <button
                     onClick={() => setOralStep('exam')}
-                    className="w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-black"
+                    className="w-full py-3 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-black"
                   >
                     {isDe
                       ? 'Fallvorstellung abschließen & Leitfragen starten →'
@@ -891,7 +701,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
                     return (
                     <div key={qKey} className="rounded-2xl bg-slate-900/90 border border-slate-800 p-4 space-y-3">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="px-2.5 py-1 rounded-lg bg-blue-500/15 text-blue-300 text-[11px] font-bold">
+                        <span className="px-2.5 py-1 rounded-lg bg-teal-500/15 text-teal-300 text-[11px] font-bold">
                           {idx + 1}. {q.kb_label}
                         </span>
                         <button
@@ -920,7 +730,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
                             ? 'Ihre Antwort für die Prüfungskommission...'
                             : 'Komisyona vereceğiniz yanıtı buraya yazın...'
                         }
-                        className="w-full bg-slate-950 border border-slate-700 rounded-xl p-3 text-xs text-slate-100 focus:outline-none focus:border-blue-500"
+                        className="w-full bg-slate-950 border border-slate-700 rounded-xl p-3 text-xs text-slate-100 focus:outline-none focus:border-teal-500"
                       />
                     </div>
                     );
@@ -1008,7 +818,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
                     return (
                       <div key={q.id || `${q.kb_id}_${idx}`} className="rounded-2xl bg-slate-900/90 border border-slate-800 p-4 space-y-2.5">
                         <div className="flex items-center justify-between">
-                          <span className="text-xs font-bold text-blue-300">{q.kb_label}</span>
+                          <span className="text-xs font-bold text-teal-300">{q.kb_label}</span>
                           {ev && (
                             <span
                               className={`px-2 py-0.5 rounded-md text-xs font-bold ${
@@ -1069,7 +879,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
               <button
                 onClick={() => handleGeneratePractical()}
                 disabled={pracLoading}
-                className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-xs font-bold flex items-center space-x-2"
+                className="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 disabled:opacity-50 text-white text-xs font-bold flex items-center space-x-2"
               >
                 <Activity className="w-4 h-4" />
                 <span>
@@ -1089,13 +899,13 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
                   ? 'Optional: Konkrete OP eingeben (leer = zufällig aus gewähltem Bereich, z.B. Hüft-TEP, TUR-P, Ileus)...'
                   : 'İsteğe bağlı: Belirli bir ameliyat yazın (boş = seçili alandan rastgele, örn: Hüft-TEP, TUR-P, Ileus)...'
               }
-              className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-indigo-500"
+              className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-teal-500"
             />
           </div>
 
           {!pracScenario && !pracLoading && (
             <div className="rounded-2xl bg-slate-900/60 border border-dashed border-slate-700 p-10 text-center space-y-2">
-              <Stethoscope className="w-8 h-8 text-indigo-400 mx-auto" />
+              <Stethoscope className="w-8 h-8 text-teal-400 mx-auto" />
               <div className="text-sm font-bold text-slate-200">
                 {isDe
                   ? 'Praktische Prüfung: 4 Phasen am Patienten (max. 120 Min.)'
@@ -1112,10 +922,10 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
           {pracScenario && !pracResult && (
             <div className="space-y-4">
               {/* Hasta Özeti */}
-              <div className="rounded-2xl bg-slate-900/90 border border-indigo-500/30 p-5 space-y-2.5">
+              <div className="rounded-2xl bg-slate-900/90 border border-teal-500/30 p-5 space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <span className="text-[11px] font-bold text-indigo-400 uppercase">
+                    <span className="text-[11px] font-bold text-teal-400 uppercase">
                       {pracScenario.domain_title}
                     </span>
                     <h3 className="text-lg font-black text-slate-100">{pracScenario.op_title}</h3>
@@ -1151,7 +961,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
                       onClick={() => setActivePhaseIdx(idx)}
                       className={`p-2.5 rounded-xl border text-start transition-all ${
                         activePhaseIdx === idx
-                          ? 'bg-indigo-600/25 border-indigo-500 text-indigo-200'
+                          ? 'bg-teal-600/25 border-teal-500 text-teal-200'
                           : hasInput
                             ? 'bg-emerald-950/20 border-emerald-500/30 text-emerald-300'
                             : 'bg-slate-900/80 border-slate-800 text-slate-400'
@@ -1198,7 +1008,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
                               ? 'Beschreiben Sie Ihr konkretes praktisches Vorgehen Schritt für Schritt...'
                               : 'Bu aşamada yapacağınız tüm pratik adımları sırasıyla yazın...'
                           }
-                          className="w-full bg-slate-950 border border-slate-700 rounded-xl p-3 text-xs text-slate-100 focus:outline-none focus:border-indigo-500"
+                          className="w-full bg-slate-950 border border-slate-700 rounded-xl p-3 text-xs text-slate-100 focus:outline-none focus:border-teal-500"
                         />
 
                         <div className="flex items-center justify-between pt-2">
@@ -1213,7 +1023,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
                           {activePhaseIdx < pracScenario.phases.length - 1 ? (
                             <button
                               onClick={() => setActivePhaseIdx((i) => i + 1)}
-                              className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-bold text-white"
+                              className="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-xs font-bold text-white"
                             >
                               {isDe ? 'Nächste Phase →' : 'Sonraki Aşama →'}
                             </button>
@@ -1274,7 +1084,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
                     </button>
                     <button
                       onClick={() => handleGeneratePractical()}
-                      className="px-3.5 py-2 rounded-xl bg-indigo-600 text-xs font-bold text-white"
+                      className="px-3.5 py-2 rounded-xl bg-teal-600 text-xs font-bold text-white"
                     >
                       {isDe ? 'Neue Situation' : 'Yeni Durum'}
                     </button>
@@ -1301,7 +1111,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
                 return (
                   <div key={ph.phase_id} className="rounded-2xl bg-slate-900/90 border border-slate-800 p-4 space-y-2">
                     <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-indigo-300">{ph.title}</span>
+                      <span className="text-xs font-bold text-teal-300">{ph.title}</span>
                       {ev && (
                         <span
                           className={`px-2 py-0.5 rounded-md text-xs font-bold ${

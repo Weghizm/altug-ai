@@ -250,6 +250,9 @@ KP_TAG_KEYWORDS = {
         "notfall", "maligne hyperthermie", "anaphylaxie", "thromboembolie", "schmerz",
         "anestezi", "ilaç", "entübasyon", "havayolu", "acil"
     ],
+    "KB3": ["interprofessionell", "interdisziplinär", "schnittstelle", "crew resource", "teamarbeit", "ekip"],
+    "KB4": ["lebenslang", "fortbildung", "selbstverständnis", "reflexion", "stressbewältigung", "praxisanleitung"],
+    "KB7": ["reanimation", "katastroph", "brandschutz", "evakuierung", "massenanfall", "schockraum", "krisen", "resüsitasyon"],
     "KB5": [
         "recht", "gesetz", "btmg", "aufklärung", "einwilligung", "schweigepflicht",
         "patientenverfügung", "vorsorgevollmacht", "arbeitsrecht", "kündigung", "haftung",
