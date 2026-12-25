@@ -1,16 +1,14 @@
 import { useEffect, useState } from 'react';
-import { CheckCircle2, KeyRound, Loader2, ShoppingCart } from 'lucide-react';
+import { CheckCircle2, KeyRound, Loader2 } from 'lucide-react';
 import { apiFetch } from '../api';
 
 const CARD = 'rounded-2xl bg-slate-900/80 border border-slate-800 p-5 sm:p-6';
-const PRICE = 999;
 
 export default function DoctorArea({ lang }) {
   const isDe = lang === 'de';
   const [code, setCode] = useState('');
   const [status, setStatus] = useState(''); // '' | 'busy' | 'ok' | 'invalid' | 'limit' | 'failed'
   const [active, setActive] = useState(0);
-  const [showBuyNote, setShowBuyNote] = useState(false);
 
   useEffect(() => {
     apiFetch('/api/doctor/license').then((r) => (r.ok ? r.json() : null)).then((d) => setActive(d?.active || 0), () => {});
@@ -57,7 +55,7 @@ export default function DoctorArea({ lang }) {
           </div>
         </section>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+        <div className="max-w-xl space-y-5">
           <form onSubmit={submit} className={CARD}>
             <h2 className="flex items-center gap-2 text-base font-bold text-white">
               <KeyRound className="w-4 h-4 text-teal-400" />
@@ -73,26 +71,12 @@ export default function DoctorArea({ lang }) {
               <span>{isDe ? 'Weiter' : 'Giriş yap'}</span>
             </button>
           </form>
-
-          <section className={CARD}>
-            <h2 className="text-base font-bold text-white">{isDe ? 'Lizenz kaufen' : 'Lisans satın al'}</h2>
-            <p className="mt-3 flex text-3xl font-bold text-white"><bdi dir="ltr">{PRICE} €</bdi></p>
-            {active > 0 && (
-              <p className="mt-1 text-xs text-slate-400">
-                <span>{isDe ? 'Aktive Lizenzen:' : 'Aktif lisanslar:'}</span> <b className="text-slate-200">{active}</b>
-              </p>
-            )}
-            <button type="button" onClick={() => setShowBuyNote(true)}
-              className="mt-4 inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-teal-500/50 bg-teal-500/10 hover:bg-teal-500/20 text-teal-200 text-xs font-bold">
-              <ShoppingCart className="w-4 h-4" />
-              <span>{isDe ? 'Lizenz kaufen' : 'Lisans satın al'}</span>
-            </button>
-            {showBuyNote && (
-              <p role="status" className="mt-3 text-xs text-amber-200">
-                {isDe ? 'Der Verkauf ist noch nicht gestartet. Die Inhalte für Ärzte sind in Vorbereitung.' : 'Satış henüz başlamadı. Doktorlara özel içerik hazırlanıyor.'}
-              </p>
-            )}
-          </section>
+          {active > 0 && (
+            <p className={`${CARD} flex items-center justify-between text-sm text-slate-300`}>
+              <span>{isDe ? 'Aktive Lizenzen' : 'Aktif lisanslar'}</span>
+              <b className="text-2xl text-white">{active}</b>
+            </p>
+          )}
         </div>
       )}
     </div>

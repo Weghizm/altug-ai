@@ -698,8 +698,6 @@ export default {
   "Çok fazla deneme yaptın. Birkaç dakika sonra tekrar dene.": "محاولات كثيرة جداً. حاول مجدداً بعد بضع دقائق.",
   "Kod kontrol edilemedi. Tekrar dene.": "تعذّر التحقق من الرمز. حاول مجدداً.",
   "Giriş yap": "دخول",
-  "Lisans satın al": "شراء ترخيص",
-  "Aktif lisanslar:": "التراخيص النشطة:",
-  "Satış henüz başlamadı. Doktorlara özel içerik hazırlanıyor.": "لم يبدأ البيع بعد. المحتوى الخاص بالأطباء قيد الإعداد.",
   "Doktor": "الأطباء",
+  "Aktif lisanslar": "التراخيص النشطة",
 };

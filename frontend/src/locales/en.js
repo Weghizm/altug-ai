@@ -682,8 +682,6 @@ export default {
   "Çok fazla deneme yaptın. Birkaç dakika sonra tekrar dene.": "Too many attempts. Try again in a few minutes.",
   "Kod kontrol edilemedi. Tekrar dene.": "The code could not be checked. Try again.",
   "Giriş yap": "Enter",
-  "Lisans satın al": "Buy a licence",
-  "Aktif lisanslar:": "Active licences:",
-  "Satış henüz başlamadı. Doktorlara özel içerik hazırlanıyor.": "Sales have not started yet. The content for doctors is being prepared.",
   "Doktor": "Doctors",
+  "Aktif lisanslar": "Active licences",
 };

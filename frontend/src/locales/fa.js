@@ -698,8 +698,6 @@ export default {
   "Çok fazla deneme yaptın. Birkaç dakika sonra tekrar dene.": "تلاش‌های زیادی کردی. چند دقیقهٔ دیگر دوباره امتحان کن.",
   "Kod kontrol edilemedi. Tekrar dene.": "کد بررسی نشد. دوباره امتحان کن.",
   "Giriş yap": "ورود",
-  "Lisans satın al": "خرید مجوز",
-  "Aktif lisanslar:": "مجوزهای فعال:",
-  "Satış henüz başlamadı. Doktorlara özel içerik hazırlanıyor.": "فروش هنوز شروع نشده است. محتوای ویژهٔ پزشکان در حال آماده‌سازی است.",
   "Doktor": "پزشکان",
+  "Aktif lisanslar": "مجوزهای فعال",
 };
