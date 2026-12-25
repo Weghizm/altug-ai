@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { CheckCircle2, ChevronRight, Sparkles, Trash2 } from 'lucide-react';
 import BescheidEditor from './BescheidEditor';
 
@@ -7,8 +6,8 @@ const BAR_COLORS = ['bg-teal-400', 'bg-sky-400', 'bg-violet-400', 'bg-amber-400'
 
 export default function KpOverview({
   isDe, kbs, allKbs, domains, progress, attempts, plan, onSavePlan, aiPayload, ensureKey, onOral, onPractical, onDeleteAttempt,
+  editing, setEditing,
 }) {
-  const [editing, setEditing] = useState(false);
   const total = kbs.reduce((sum, kb) => sum + kb.hours, 0);
   const color = (id) => BAR_COLORS[(Number(id.slice(2)) - 1) % BAR_COLORS.length];
   const practicalHours = Object.fromEntries((plan?.practical || []).map((d) => [d.id, d.hours]));
@@ -24,7 +23,7 @@ export default function KpOverview({
 
   return (
     <div className="space-y-5">
-      <section className={`${CARD} space-y-5`}>
+      <section id="exam-plan" className={`${CARD} space-y-5 scroll-mt-20`}>
         <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
           <div>
             <h2 className="text-lg font-bold text-white">{isDe ? 'Mein Prüfungsplan' : 'Sınav planım'}</h2>

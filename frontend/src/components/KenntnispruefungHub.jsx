@@ -5,16 +5,17 @@ import AiSettingsPanel from './AiSettingsPanel';
 import AnamnesisSolver from './AnamnesisSolver';
 import CaseSimulator from './CaseSimulator';
 import FspHub from './FspHub';
+import StartGuide, { isGuideClosed, rememberGuideClosed } from './StartGuide';
 import KpOverview from './KpOverview';
 import { readPlan, storePlan } from '../bescheidPlan';
 import {
   CheckCircle2, XCircle, Clock, Stethoscope,
   Activity, ShieldAlert, Sparkles, ChevronRight, RotateCcw,
   Trash2, Eye, EyeOff, BookOpen, AlertTriangle, ClipboardCheck,
-  Languages, LayoutGrid, MessagesSquare, Settings2
+  CircleHelp, Languages, LayoutGrid, MessagesSquare, Settings2
 } from 'lucide-react';
 
-export default function KenntnispruefungHub({ lang = 'tr', documents = [], selectedDocId, currentUser, providerKeys, onSettingsChanged }) {
+export default function KenntnispruefungHub({ lang = 'tr', documents = [], selectedDocId, currentUser, providerKeys, onSettingsChanged, onOpenLibrary }) {
   const isDe = lang === 'de';
 
   const [subMode, setSubMode] = useState('overview'); // 'overview' | 'oral' | 'practical' | 'case' | 'fsp' | 'anamnesis'
@@ -54,10 +55,10 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
   const [translating, setTranslating] = useState(false);
 
   const ai = useAiSettings({ user: currentUser, providerKeys, onSettingsChanged });
-  const [aiPanelChoice, setShowAiPanel] = useState(null); // null: kullanıcı henüz açıp kapatmadı
+  const [showAiPanel, setShowAiPanel] = useState(false);
+  const [showGuide, setShowGuide] = useState(() => !isGuideClosed());
+  const [editingPlan, setEditingPlan] = useState(false);
   const [opened, setOpened] = useState({});
-  // Anahtarı olmayan yeni kullanıcı Genel Bakış'ta rehberi açık görür.
-  const showAiPanel = aiPanelChoice ?? (subMode === 'overview' && ai.needsSetup);
   const isExamSection = ['overview', 'oral', 'practical'].includes(subMode);
 
   const sections = [
@@ -73,6 +74,20 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
     setSubMode(id);
     setErrorMsg('');
     setOpened((prev) => ({ ...prev, [id]: true }));
+  };
+
+  const scrollToId = (id) =>
+    setTimeout(() => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+
+  const closeGuide = () => {
+    rememberGuideClosed();
+    setShowGuide(false);
+  };
+
+  const openGuide = () => {
+    openSection('overview');
+    setShowGuide(true);
+    scrollToId('start-guide');
   };
 
   // Anahtar yoksa isteği göndermeden ayar panelini açar.
@@ -413,6 +428,10 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
               {PROVIDERS[ai.provider].name}
               <Settings2 className="w-3.5 h-3.5 text-slate-400" />
             </button>
+            <button type="button" onClick={openGuide} title={isDe ? 'Anleitung' : 'Nasıl kullanılır?'} aria-label={isDe ? 'Anleitung' : 'Nasıl kullanılır?'}
+              className="p-2 rounded-xl border border-slate-700 bg-slate-950 hover:border-slate-500 text-slate-300">
+              <CircleHelp className="w-4 h-4" />
+            </button>
             {translating && (
               <span className="text-[11px] font-bold text-teal-300 animate-pulse">
                 {examLang === 'de' ? 'Wird übersetzt...' : 'Çevriliyor...'}
@@ -440,9 +459,27 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
         </nav>
       </div>
 
-      {showAiPanel && <AiSettingsPanel ai={ai} lang={lang} onSave={() => setShowAiPanel(true)} onClose={() => setShowAiPanel(false)} />}
+      {showGuide && subMode === 'overview' && !loadingInit && (
+        <div id="start-guide" className="scroll-mt-20">
+          <StartGuide
+            isDe={isDe}
+            done={{ key: ai.isSaved, bescheid: Boolean(plan), books: documents.length > 0, exam: attempts.length > 0 }}
+            onKey={() => { setShowAiPanel(true); scrollToId('ai-settings'); }}
+            onBescheid={() => { setEditingPlan(true); scrollToId('exam-plan'); }}
+            onBooks={onOpenLibrary}
+            onStart={() => openSection('oral')}
+            onClose={closeGuide}
+          />
+        </div>
+      )}
 
-      {ai.isMissing && !showAiPanel && subMode !== 'fsp' && (
+      {showAiPanel && (
+        <div id="ai-settings" className="scroll-mt-20">
+          <AiSettingsPanel ai={ai} lang={lang} onSave={() => setShowAiPanel(true)} onClose={() => setShowAiPanel(false)} />
+        </div>
+      )}
+
+      {ai.isMissing && !showAiPanel && subMode !== 'fsp' && !(showGuide && subMode === 'overview') && (
         <div className="no-print rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs text-amber-200">
           <span>
             {isDe
@@ -496,6 +533,8 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
             attempts={attempts}
             plan={plan}
             onSavePlan={savePlan}
+            editing={editingPlan}
+            setEditing={setEditingPlan}
             aiPayload={ai.payload}
             ensureKey={ensureKey}
             onOral={handleGenerateOral}

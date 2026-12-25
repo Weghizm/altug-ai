@@ -451,6 +451,7 @@ export default function App({ initialLang = 'tr' }) {
             currentUser={currentUser}
             providerKeys={settings?.provider_keys}
             onSettingsChanged={fetchSettings}
+            onOpenLibrary={() => setActiveTab('documents')}
           />
         )}
 
