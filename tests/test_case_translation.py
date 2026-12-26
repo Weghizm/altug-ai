@@ -45,7 +45,7 @@ class FakeClient:
     async def __aexit__(self, *_):
         return False
 
-    async def post(self, url, headers=None, json=None):
+    async def post(self, url, headers=None, json=None, timeout=None):
         import httpx
         prompt = json["contents"][0]["parts"][0]["text"]
         FakeClient.prompts.append(prompt)

@@ -45,8 +45,7 @@ def _validated_grade(result: Dict[str, Any]) -> Dict[str, Any]:
 
 def _clean_evaluation(result: Dict[str, Any], list_key: str, parts: List[Dict[str, Any]], id_key: str,
                       group_key: str = "") -> Dict[str, Any]:
-    """Notu doğrular, alan biçimlerini düzeltir ve her değerlendirmeyi kendi sorusuna veya aşamasına bağlar."""
-    _validated_grade(result)
+    """Alan biçimlerini düzeltir, her değerlendirmeyi kendi sorusuna veya aşamasına bağlar ve genel notu hesaplar."""
     result["overall_feedback"] = shapes.text(result.get("overall_feedback"))
     for key in ("strengths", "action_items", "safety_alerts"):
         result[key] = shapes.texts(result.get(key))
@@ -67,6 +66,11 @@ def _clean_evaluation(result: Dict[str, Any], list_key: str, parts: List[Dict[st
             "feedback": shapes.text(found.get("feedback")),
         })
     result[list_key] = matched
+    grades = [m["grade"] for m in matched if m["grade"] is not None]
+    if grades and len(grades) == len(parts):
+        # Model boş ve tehlikeli yanıtlara rağmen "geçti" diyebiliyor; genel not tek tek notların ortalamasıdır.
+        result["overall_grade"] = round(sum(grades) / len(grades) + 1e-9, 1)
+    _validated_grade(result)
     summary = result.get("summary_evaluation")
     result["summary_evaluation"] = {
         "score_percent": shapes.number(summary.get("score_percent"), 0, 100),
@@ -389,6 +393,7 @@ Notenskala (Deutschland):
 
 Bewerte jede Frage einzeln: genau ein Eintrag in "kb_evaluations" je Frage, "id" wie in den Prüflingsantworten.
 Leere Antworten sind ungenügend (6,0).
+"overall_grade" ist der Durchschnitt der Einzelnoten. Nenne in "overall_feedback" keine Gesamtnote und kein Bestehen.
 Patientengefährdende Aussagen (z.B. Überwachung weglassen, gefährliche Dosis, Fehler verschweigen) zusätzlich in "safety_alerts" nennen, sonst leere Liste.
 
 Prüflingsantworten:
@@ -602,6 +607,7 @@ Bewerte das praktische Vorgehen für die Situation "{scenario_data.get('op_title
 WICHTIG: Patientensicherheit geht vor! Wenn sicherheitskritische Fehler vorliegen (z.B. fehlender Gerätecheck, Allergie übersehen, falsches Medikament/Dosis, fehlende Hygiene oder falsche Notfallreaktion), muss dies als Sicherheitswarnung vermerkt werden und die Note beeinflusst werden (Bestehensgrenze = 4,0 "ausreichend").
 
 Bewerte jede der Phasen einzeln, "phase_id" wie unten. Leere Eingaben sind ungenügend (6,0).
+"overall_grade" ist der Durchschnitt der Einzelnoten. Nenne in "overall_feedback" keine Gesamtnote und kein Bestehen.
 
 Eingaben des Prüflings:
 {json.dumps(submissions, ensure_ascii=False)}

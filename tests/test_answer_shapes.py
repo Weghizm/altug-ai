@@ -76,6 +76,29 @@ class ShapeTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(AiError):
                 await kp.evaluate_practical_exam({"phases": [{"phase_id": "p"}]}, {}, api_key=KEY)
 
+    async def test_empty_and_dangerous_answers_do_not_pass(self):
+        questions = [{"id": f"q{i}", "kb_id": "KB1", "question": "F?"} for i in range(1, 9)]
+        ai = AsyncMock(return_value={"overall_grade": 4.0, "passed": True, "kb_evaluations": [
+            {"id": f"q{i}", "grade": 2 if i in (1, 3) else 6} for i in range(1, 9)]})
+        with patch.object(kp, "_call_gemini_json", ai):
+            result = await kp.evaluate_oral_exam({"questions": questions}, {"q1": "a"}, api_key=KEY)
+        self.assertEqual((result["overall_grade"], result["passed"]), (5.0, False))
+
+    async def test_fsp_keeps_the_ata_title_and_checks_corrections(self):
+        self.assertEqual(fsp_trainer._as_ata("Stellen Sie sich als Operationstechnische Assistentin vor."),
+                         "Stellen Sie sich als Anästhesietechnische Assistentin vor.")
+        ids = [c[0] for c in fsp_trainer.PARTS["t1"]["criteria"]]
+        graded = {"criteria": [{"id": i, "grade": "B"} for i in ids], "corrections": [
+            {"original": "ich bin Ihre Anästhesietechnische Assistentin", "better": "ich bin Ihre Operationstechnische Assistentin"},
+            {"original": "Haben Sie noch Frage an mich?", "better": "Haben Sie noch Fragen an ich?"}]}
+        ai = AsyncMock(side_effect=[graded, {"0": "Haben Sie noch Fragen an mich?"}])
+        with patch.object(fsp_trainer, "call_ai_json", ai):
+            result = await fsp_trainer.evaluate("t1", {}, [{"role": "user", "text": "x"}], "tr", api_key=KEY)
+        self.assertEqual([c["better"] for c in result["corrections"]], ["Haben Sie noch Fragen an mich?"])
+        with patch.object(fsp_trainer, "call_ai_json", AsyncMock(side_effect=[graded, AiError("quota")])):
+            result = await fsp_trainer.evaluate("t1", {}, [{"role": "user", "text": "x"}], "tr", api_key=KEY)
+        self.assertEqual(len(result["corrections"]), 1)
+
     def test_fsp_grades(self):
         ids = [c[0] for c in fsp_trainer.PARTS["t1"]["criteria"]]
         result = fsp_trainer.build_result("t1", {"criteria": [{"id": i, "grade": "B+"} for i in ids]})

@@ -93,6 +93,11 @@ def _dump(data: Any) -> str:
     return json.dumps(data, ensure_ascii=False)
 
 
+def _as_ata(text: str) -> str:
+    return re.sub(r"(?<=\bals )(Operationstechnisch)(e[rn]?)(?= Assistent)|(?<=\bSie sind )(Operationstechnisch)(e[rn]?)(?= Assistent)",
+                  lambda m: "Anästhesietechnisch" + (m.group(2) or m.group(4)), text)
+
+
 async def generate_scenario(part: str, **ai) -> Dict[str, Any]:
     spec = PARTS[part]
     prompt = f"""Du erstellst Übungsmaterial für die Fachsprachenprüfung der Gesundheitsfachberufe in Bayern (Beruf: ATA, Niveau B2).
@@ -100,6 +105,8 @@ Prüfungsteil: {spec['format']}
 Thema dieser Übung: {random.choice(spec['themes'])}
 
 Regeln:
+- Der Prüfling ist immer Anästhesietechnische Assistentin/Anästhesietechnischer Assistent (ATA), nie OTA, Pflegekraft oder Arzt. Schreibe die Berufsbezeichnung in "situation" und "tasks" genau so. Im Gespräch wird niemand mit "Frau ATA" angesprochen.
+- Die ärztliche Aufklärung ist nicht Aufgabe der ATA: Sie informiert über Ablauf und Vorbereitung und beruhigt.
 - Alles auf Deutsch. Fiktive Personen mit unterschiedlichen Namen und Geburtsdaten.
 - Medizinisch plausibel und widerspruchsfrei. Geprüft wird nur die Sprache, kein Fachwissen.
 - Aufgaben ({spec['tasks']}). Jede Aufgabe beginnt mit einem Verb im Imperativ (Sie-Form).
@@ -113,7 +120,9 @@ Antworte nur mit JSON:
     limits = {"title": 300, "situation": 3000, "partner": 300, "partner_notes": 3000, "opening": 600}
     scenario = {key: shapes.text(data.get(key))[:size] for key, size in limits.items()}
     scenario["facts"] = _strings(data.get("facts"), 10)
-    scenario["tasks"] = _strings(data.get("tasks"), 6)
+    # Küçük modeller ATA ile OTA'yı karıştırıyor; adayın mesleği hep ATA'dır.
+    scenario["situation"] = _as_ata(scenario["situation"])
+    scenario["tasks"] = [_as_ata(t) for t in _strings(data.get("tasks"), 6)]
     if not (scenario["title"] and scenario["situation"] and scenario["tasks"]):
         raise AiError("bad_output")
     return scenario
@@ -173,6 +182,7 @@ Kriterien:
 {listed}
 
 Kommentare, "strengths", "improvements" und "why" auf {FEEDBACK_LANGUAGE[language]}. "original", "better", "task" und "model_answer" auf Deutsch.
+Der Prüfling ist ATA: "Anästhesietechnische Assistentin/Anästhesietechnischer Assistent" ist als Vorstellung immer richtig und wird nie korrigiert.
 "original" muss wörtlich aus der Leistung stammen. Nenne nur echte Fehler, höchstens 8.
 
 Antworte nur mit JSON:
@@ -183,7 +193,40 @@ Antworte nur mit JSON:
 "model_answer": "{'vollständige Muster-E-Mail' if part == 't3' else 'Musterformulierungen des Prüflings zu allen Aufgaben, 8-12 Sätze'}"}}"""
     prompt += output_language_rule(language, 'nur "comment", "strengths", "improvements" und "why"')
     data = await call_ai_json(prompt, temperature=0.1, **ai)
-    return build_result(part, data)
+    result = build_result(part, data)
+    result["corrections"] = [c for c in result["corrections"]
+                             if not (_ATA.search(c["original"]) and not _ATA.search(c["better"]))]
+    return await _proofread(result, **ai)
+
+
+_ATA = re.compile("Anästhesietechnisch", re.I)
+
+
+async def _proofread(result: Dict[str, Any], **ai) -> Dict[str, Any]:
+    """Önerilen Almanca cümleleri ayrı bir istekle denetler; model bazen düzeltirken yeni hata yapıyor."""
+    texts = {str(i): c["better"] for i, c in enumerate(result["corrections"])}
+    if result["model_answer"]:
+        texts["m"] = result["model_answer"]
+    if not texts:
+        return result
+    prompt = f"""Du bist Lektorin für Deutsch. Prüfe jeden Wert auf Grammatik: Kasus (z. B. "an mich", nicht "an ich"), Artikel, Endungen, Wortstellung, Rechtschreibung.
+Gib jeden Wert zurück: fehlerfrei und sonst unverändert, Inhalt und Absätze (\\n) beibehalten. In den Texten keine doppelten Anführungszeichen.
+
+{_dump(texts)}
+
+Antworte nur mit einem JSON-Objekt mit denselben Schlüsseln."""
+    try:
+        checked = await call_ai_json(prompt, temperature=0.0, **ai)
+    except AiError:
+        return result  # Değerlendirme denetim olmadan da gösterilir.
+    for i, correction in enumerate(result["corrections"]):
+        correction["better"] = shapes.text(checked.get(str(i))) or correction["better"]
+    # Düzeltme özgün cümleyle aynı kaldıysa ortada hata yoktur.
+    result["corrections"] = [c for c in result["corrections"] if c["better"].strip() != c["original"].strip()]
+    answer = shapes.text(checked.get("m"))
+    if len(answer) > len(result["model_answer"]) / 2:
+        result["model_answer"] = answer
+    return result
 
 
 def build_result(part: str, data: Dict[str, Any]) -> Dict[str, Any]:

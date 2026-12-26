@@ -29,6 +29,7 @@ VISION_MODELS = {
     "openai": ["gpt-4o-mini", "gpt-4.1-mini"],
 }
 RETRY_WAIT = 6.0
+MODEL_TIMEOUT = 45.0  # Takılan modeli bekleme, yedeğe geç.
 
 MESSAGES = {
     "invalid_key": "API anahtarı geçersiz veya yetkisiz. Sınavlar bölümündeki yapay zeka ayarlarından anahtarınızı kontrol edin.",
@@ -156,7 +157,7 @@ async def call_ai_json(
     async with httpx.AsyncClient(timeout=timeout) as client:
         for attempt in range(2):
             transient = False
-            for model in models:
+            for position, model in enumerate(models):
                 if active == "gemini":
                     url = GEMINI_URL.format(model=model)
                     headers = {"x-goog-api-key": api_key.strip()}
@@ -166,7 +167,9 @@ async def call_ai_json(
                     headers = {"Authorization": f"Bearer {api_key.strip()}"}
                     payload = _chat_request(model, prompt, pictures, temperature, max_tokens, plain)
                 try:
-                    response = await client.post(url, headers=headers, json=payload)
+                    has_backup = position < len(models) - 1
+                    response = await client.post(url, headers=headers, json=payload,
+                                                 timeout=min(timeout, MODEL_TIMEOUT) if has_backup else timeout)
                     if response.status_code == 200:
                         result = (parse or _extract_json)(_read_text(active, response.json(), allow_cut=bool(parse)))
                         if isinstance(result, dict) and (result or not parse):
@@ -178,7 +181,9 @@ async def call_ai_json(
                 except AiError as exc:
                     code = exc.code
                 except httpx.HTTPError as exc:
-                    raise AiError("network") from exc  # Zaman aşımını her modelde tekrar bekletme.
+                    if not isinstance(exc, httpx.TimeoutException) or not has_backup or "network" in codes:
+                        raise AiError("network") from exc  # Zaman aşımını her modelde tekrar bekletme.
+                    code = "network"
                 except (ValueError, KeyError, TypeError, AttributeError):
                     code = "bad_output"
                 if code == "invalid_key":
