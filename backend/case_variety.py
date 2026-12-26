@@ -207,7 +207,10 @@ def make_blueprint(history: List[Dict[str, Any]], topic: str = "", urgency: str 
         groups = {"18–39 Jahre": "young", "40–64 Jahre": "middle", "65–88 Jahre": "old"}
         plan["age_group"] = _least_recent(list(groups), used("age_group"))
         plan["comorbidity"] = _least_recent(_COMORBIDITIES[groups[plan["age_group"]]], used("comorbidity"))
-    plan["setting"] = _least_recent(_AMBULANT_SETTINGS if domain_id == "ambulant" else _SETTINGS, used("setting"))
+    settings = _AMBULANT_SETTINGS if domain_id == "ambulant" else _SETTINGS
+    if plan.get("urgency") == "elective":  # planlı ameliyat nöbette yapılmaz
+        settings = [x for x in settings if "dienst" not in x]
+    plan["setting"] = _least_recent(settings, used("setting"))
     plan["complication"] = _least_recent(_COMPLICATIONS, used("complication"))
     plan["safety_event"] = _least_recent(_SAFETY, used("safety_event"))
     plan["team_event"] = _least_recent(_TEAM, used("team_event"))

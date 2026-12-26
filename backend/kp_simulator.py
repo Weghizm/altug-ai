@@ -23,7 +23,7 @@ def build_exam_sources(*args, **kwargs):
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 from pdf_processor import get_relevant_kp_context
-from languages import language_note
+from languages import detect_language, language_note, output_language_rule
 import ai_shapes as shapes
 from kp_curriculum import ALL_KOMPETENZBEREICHE, KB_SHORT_DE, ORAL_KOMPETENZBEREICHE, PRACTICAL_DOMAINS, PRACTICAL_PHASES
 
@@ -74,6 +74,27 @@ def _clean_evaluation(result: Dict[str, Any], list_key: str, parts: List[Dict[st
         "model_summary": shapes.text(summary.get("model_summary")),
     } if isinstance(summary, dict) else None
     return result
+
+
+async def _in_language(data: Dict[str, Any], sample: str, language: str, api_key: str, model_name: str,
+                       provider: Optional[str], **options) -> Dict[str, Any]:
+    """Model istenen dilde yazmadıysa çevirir. Çevrilemezse gerçek dili bildirir, böylece menüden çevrilebilir."""
+    written = detect_language(sample)
+    if not written or written == language:
+        return {**data, "language": language}
+    from ai_client import AiError
+    from case_translation import translate_case
+    try:
+        return await translate_case(data, language, api_key, model_name, provider, **options)
+    except AiError:
+        return {**data, "language": written}
+
+
+async def _feedback_in_language(result: Dict[str, Any], list_key: str, language: str, api_key: str, model_name: str,
+                                provider: Optional[str]) -> Dict[str, Any]:
+    from case_translation import feedback_slots
+    sample = " ".join([result["overall_feedback"], *(e["feedback"] for e in result[list_key])])
+    return await _in_language(result, sample, language, api_key, model_name, provider, find=feedback_slots)
 
 
 def _extract_json(raw_text: str) -> Dict[str, Any]:
@@ -250,6 +271,8 @@ Schreibe KEINE kurze Zusammenfassung, sondern eine ausführliche, realitätsnahe
 - Absatz 4 (Kommunikation & Team): Die im Fallplan genannte Kommunikations-/Teamsituation.
 - Absatz 5 (Hygiene): Der im Fallplan genannte Hygieneaspekt mit seinen konkreten Folgen für diesen Fall.
 
+Fachliche Stimmigkeit: Setting, Tageszeit und Dringlichkeit müssen zusammenpassen (kein elektiver Eingriff nachts im Bereitschaftsdienst). "vitals_and_labs" sind die Werte vor der Einleitung. Die ärztliche Aufklärung und Anordnung bleibt Aufgabe des ärztlichen Personals, die ATA assistiert und überwacht.
+
 Der Prüfling wird NUR in diesen Kompetenzbereichen geprüft:
 {kb_list_text}
 
@@ -277,7 +300,7 @@ Antworte AUSSCHLIESSLICH als reines JSON:
 }}"""
 
     async def call(_plan, instruction):
-        return await _call_gemini_json(prompt + "\n" + instruction, api_key=api_key, model_name=model_name,
+        return await _call_gemini_json(prompt + "\n" + instruction + output_language_rule(language), api_key=api_key, model_name=model_name,
                                        temperature=0.85, provider=provider)
 
     from ai_client import AiError
@@ -303,11 +326,10 @@ Antworte AUSSCHLIESSLICH als reines JSON:
         # Kimliği model değil sunucu verir; model şablondaki "oral-..." değerini kopyalayabiliyor.
         res["case_id"] = f"oral-{uuid.uuid4().hex[:8]}"
         res["similar_to_previous"] = similar
-        res["language"] = language
         res["source_refs"] = refs
         res["is_mock"] = False
         res["provider"] = _detect_provider(api_key, provider)
-        return res
+        return await _in_language(res, res["patient_vignette"], language, api_key, model_name, provider)
     except AiError:
         raise
     except Exception as exc:
@@ -367,6 +389,7 @@ Notenskala (Deutschland):
 
 Bewerte jede Frage einzeln: genau ein Eintrag in "kb_evaluations" je Frage, "id" wie in den Prüflingsantworten.
 Leere Antworten sind ungenügend (6,0).
+Patientengefährdende Aussagen (z.B. Überwachung weglassen, gefährliche Dosis, Fehler verschweigen) zusätzlich in "safety_alerts" nennen, sonst leere Liste.
 
 Prüflingsantworten:
 {json.dumps(qa_pairs, ensure_ascii=False)}
@@ -378,11 +401,12 @@ Antworte AUSSCHLIESSLICH als reines JSON:
   "overall_grade": 2.3,
   "grade_label": "gut",
   "passed": true,
+  "safety_alerts": [],
   "overall_feedback": "Zusammenfassende Kommissions-Rückmeldung",
   "summary_evaluation": {{
     "score_percent": 80,
     "feedback": "Bewertung der einleitenden Fallvorstellung (Vollständigkeit: Patient, Risiken, Sicherheit, Team, Hygiene)",
-    "model_summary": "Kurze, musterhafte Fallvorstellung auf Deutsch/Türkisch als Vorbild"
+    "model_summary": "Kurze, musterhafte Fallvorstellung auf Deutsch als Vorbild"
   }},
   "kb_evaluations": [
     {{
@@ -400,8 +424,10 @@ Antworte AUSSCHLIESSLICH als reines JSON:
 
     from ai_client import AiError
     try:
-        res = await _call_gemini_json(prompt, api_key=api_key, model_name=model_name, temperature=0.25, provider=provider)
-        return _clean_evaluation(res, "kb_evaluations", qa_pairs, "id", "kb_id")
+        res = await _call_gemini_json(prompt + output_language_rule(language, "alle Rückmeldungen (nur 'model_summary' bleibt Deutsch)"),
+                                      api_key=api_key, model_name=model_name, temperature=0.25, provider=provider)
+        res = _clean_evaluation(res, "kb_evaluations", qa_pairs, "id", "kb_id")
+        return await _feedback_in_language(res, "kb_evaluations", language, api_key, model_name, provider)
     except (EvaluationUnavailable, AiError):
         raise
     except Exception:
@@ -455,6 +481,8 @@ Erstelle eine realistische Behandlungssituation am Patienten in 4 chronologische
 3. aufrechterhaltung: Aufrechterhaltung & die im Fallplan genannte Komplikation (passt sie zeitlich besser in eine andere Phase, dort einbauen und hier eine andere plausible Störung wählen)
 4. ausleitung: Ausleitung, Aufwachraum, SBAR-Übergabe & BtMG-/Narkosedokumentation
 
+Fachliche Stimmigkeit: Aufklärung, Anordnung und Narkoseführung sind ärztliche Aufgaben, die ATA bereitet vor, assistiert und überwacht. Bei Sprachbarriere gehört qualifiziertes Dolmetschen zur Musterlösung, Angehörige nur als Notlösung.
+
 Antworte AUSSCHLIESSLICH als reines JSON:
 {{
   "scenario_id": "prac-...",
@@ -497,7 +525,7 @@ Antworte AUSSCHLIESSLICH als reines JSON:
 }}"""
 
     async def call(_plan, instruction):
-        return await _call_gemini_json(prompt + "\n" + instruction, api_key=api_key, model_name=model_name,
+        return await _call_gemini_json(prompt + "\n" + instruction + output_language_rule(language), api_key=api_key, model_name=model_name,
                                        temperature=0.85, provider=provider)
 
     from ai_client import AiError
@@ -527,11 +555,10 @@ Antworte AUSSCHLIESSLICH als reines JSON:
         res["scenario_id"] = f"prac-{uuid.uuid4().hex[:8]}"
         res["similar_to_previous"] = similar
         res["domain_id"] = domain["id"]
-        res["language"] = language
         res["source_refs"] = refs
         res["is_mock"] = False
         res["provider"] = _detect_provider(api_key, provider)
-        return res
+        return await _in_language(res, " ".join(p["situation_prompt"] for p in res["phases"]), language, api_key, model_name, provider)
     except AiError:
         raise
     except Exception as exc:
@@ -603,8 +630,10 @@ Antworte AUSSCHLIESSLICH als reines JSON:
 
     from ai_client import AiError
     try:
-        res = await _call_gemini_json(prompt, api_key=api_key, model_name=model_name, temperature=0.25, provider=provider)
-        return _clean_evaluation(res, "phase_evaluations", submissions, "phase_id")
+        res = await _call_gemini_json(prompt + output_language_rule(language, "alle Rückmeldungen und Sicherheitswarnungen"),
+                                      api_key=api_key, model_name=model_name, temperature=0.25, provider=provider)
+        res = _clean_evaluation(res, "phase_evaluations", submissions, "phase_id")
+        return await _feedback_in_language(res, "phase_evaluations", language, api_key, model_name, provider)
     except (EvaluationUnavailable, AiError):
         raise
     except Exception:

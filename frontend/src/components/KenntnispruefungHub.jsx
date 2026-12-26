@@ -15,6 +15,19 @@ import {
   CircleHelp, Languages, LayoutGrid, MessagesSquare, Settings2
 } from 'lucide-react';
 
+function SafetyAlerts({ items, isDe }) {
+  if (!items?.length) return null;
+  return (
+    <div className="mt-3 rounded-xl bg-red-950/60 border border-red-500/40 p-3 space-y-1">
+      <div className="text-xs font-bold text-red-300 flex items-center space-x-1.5">
+        <ShieldAlert className="w-4 h-4" />
+        <span>{isDe ? 'Patientensicherheits-Hinweise:' : 'Hasta Güvenliği Uyarıları:'}</span>
+      </div>
+      {items.map((a, i) => <div key={i} className="text-xs text-red-200">• {a}</div>)}
+    </div>
+  );
+}
+
 export default function KenntnispruefungHub({ lang = 'tr', documents = [], selectedDocId, currentUser, providerKeys, onSettingsChanged, onOpenLibrary }) {
   const isDe = lang === 'de';
 
@@ -243,6 +256,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
         setShowHints({});
         setPrepSeconds(0);
         setOralCase(data.case);
+        setExamLang(data.case.language || examLang);
         setOralStep('prep');
         if (data.case.ai_error) {
           setErrorMsg(`Gemini API Hatası (Demo moda geçildi): ${data.case.ai_error}`);
@@ -319,6 +333,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
         setPracActions({});
         setActivePhaseIdx(0);
         setPracScenario(data.scenario);
+        setExamLang(data.scenario.language || examLang);
         if (data.scenario.ai_error) {
           setErrorMsg(`Gemini API Hatası (Demo moda geçildi): ${data.scenario.ai_error}`);
         }
@@ -845,6 +860,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
                       </button>
                     </div>
 
+                    <SafetyAlerts items={oralResult.safety_alerts} isDe={isDe} />
                     <p className="text-xs text-slate-200 mt-3 leading-relaxed">{oralResult.overall_feedback}</p>
                   </div>
 
@@ -1153,17 +1169,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
                   </div>
                 </div>
 
-                {pracResult.safety_alerts?.length > 0 && (
-                  <div className="mt-3 rounded-xl bg-red-950/60 border border-red-500/40 p-3 space-y-1">
-                    <div className="text-xs font-bold text-red-300 flex items-center space-x-1.5">
-                      <ShieldAlert className="w-4 h-4" />
-                      <span>{isDe ? 'Patientensicherheits-Hinweise:' : 'Hasta Güvenliği Uyarıları:'}</span>
-                    </div>
-                    {pracResult.safety_alerts.map((a, i) => (
-                      <div key={i} className="text-xs text-red-200">• {a}</div>
-                    ))}
-                  </div>
-                )}
+                <SafetyAlerts items={pracResult.safety_alerts} isDe={isDe} />
 
                 <p className="text-xs text-slate-200 mt-3">{pracResult.overall_feedback}</p>
               </div>

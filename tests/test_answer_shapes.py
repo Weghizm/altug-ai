@@ -15,6 +15,7 @@ import db
 import fsp_trainer
 import kp_simulator as kp
 from ai_client import AiError
+from languages import detect_language
 
 KEY = "test-key-123"
 
@@ -43,6 +44,30 @@ class ShapeTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(kp, "_call_gemini_json", ai):
             result = await kp.evaluate_oral_exam({"questions": questions}, {"q1": "a"}, api_key=KEY)
         self.assertEqual({e["id"]: e["grade"] for e in result["kb_evaluations"]}, {"q1": 1.5, "q2": 5.0})
+
+    async def test_german_answer_is_translated_when_turkish_was_chosen(self):
+        german = "Der Patient ist nüchtern und kommt mit der Tochter. Die ATA prüft das Gerät für die Narkose."
+        ai = AsyncMock(return_value={"title": "T", "patient_vignette": german, "questions": [{"kb_id": "KB1", "question": "F?"}]})
+        done = AsyncMock(return_value={"language": "tr"})
+        with patch.object(kp, "_call_gemini_json", ai), patch("case_translation.translate_case", done):
+            case = await kp.generate_oral_case(api_key=KEY, language="tr", user_id=uuid.uuid4().hex)
+        self.assertEqual(case["language"], "tr")
+        self.assertIn("vollständig auf Türkisch", ai.await_args.args[0][-600:])
+        # Çevrilemezse vaka "Türkçe" sayılmaz; menüden yeniden çevrilebilir.
+        with patch.object(kp, "_call_gemini_json", ai), patch("case_translation.translate_case", AsyncMock(side_effect=AiError("quota"))):
+            case = await kp.generate_oral_case(api_key=KEY, language="tr", user_id=uuid.uuid4().hex)
+        self.assertEqual(case["language"], "de")
+
+    def test_detect_language(self):
+        for code, text in {
+            "de": "Der Patient ist nüchtern und kommt mit der Tochter.",
+            "tr": "Hasta aç ve bir yakını ile geldi, anestezi için (Der Gerätecheck ist mit der ATA und die Prüfung) hazır.",
+            "en": "The patient is fasting and comes with the daughter for surgery.",
+            "fa": "بیمار ناشتا است و برای عمل جراحی به بیمارستان آمده است.",
+            "ar": "المريض صائم وقد حضر إلى المستشفى لإجراء العملية الجراحية.",
+        }.items():
+            self.assertEqual(detect_language(text), code)
+        self.assertIsNone(detect_language("RR 120/80"))
 
     async def test_provider_reason_is_kept(self):
         with patch.object(kp, "_call_gemini_json", AsyncMock(side_effect=AiError("invalid_key"))):

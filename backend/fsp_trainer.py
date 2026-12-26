@@ -9,6 +9,7 @@ import re
 from typing import Any, Dict, List
 
 import ai_shapes as shapes
+from languages import output_language_rule
 from ai_client import AiError, call_ai_json
 
 PASS_PERCENT = 60
@@ -180,6 +181,7 @@ Antworte nur mit JSON:
 "strengths": ["..."], "improvements": ["..."],
 "corrections": [{{"original": "...", "better": "...", "why": "..."}}],
 "model_answer": "{'vollständige Muster-E-Mail' if part == 't3' else 'Musterformulierungen des Prüflings zu allen Aufgaben, 8-12 Sätze'}"}}"""
+    prompt += output_language_rule(language, 'nur "comment", "strengths", "improvements" und "why"')
     data = await call_ai_json(prompt, temperature=0.1, **ai)
     return build_result(part, data)
 

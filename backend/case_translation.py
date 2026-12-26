@@ -53,6 +53,14 @@ def _all_slots(node: Any) -> List[Slot]:
     return found
 
 
+def feedback_slots(result: Any) -> List[Slot]:
+    """Değerlendirmede çevrilecek metinler; örnek vaka sunumu Almanca kalır."""
+    summary = result.get("summary_evaluation")
+    groups = [result, *([summary] if summary else []), *result.get("kb_evaluations", []), *result.get("phase_evaluations", [])]
+    found = [(g, k) for g in groups for k in ("overall_feedback", "feedback") if g.get(k)]
+    return found + [(result[k], i) for k in ("strengths", "action_items", "safety_alerts") for i in range(len(result[k]))]
+
+
 def _unescape(text: str) -> str:
     try:
         return json.loads(f'"{text}"', strict=False)
