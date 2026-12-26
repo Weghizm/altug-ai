@@ -6,6 +6,7 @@ Sınav yalnızca dili ölçer; tıbbi bilgi puanlanmaz.
 import json
 import random
 import re
+from difflib import SequenceMatcher
 from typing import Any, Dict, List
 
 import ai_shapes as shapes
@@ -98,6 +99,14 @@ def _as_ata(text: str) -> str:
                   lambda m: "Anästhesietechnisch" + (m.group(2) or m.group(4)), text)
 
 
+def _partner_opening(opening: str, partner: str) -> str:
+    """Model bazen adayın cümlesini yazıyor; o cümle hastaya kendi adıyla seslenir."""
+    for name in re.findall(r"(?:Herrn?|Frau|Dr\.)\s+(?:[A-ZÄÖÜ][\w-]+\s+)?([A-ZÄÖÜ][\w-]+)", partner):
+        if re.search(rf"(?<!bin )(?<!ist )(?:Herr|Frau)\s+(?:Dr\.\s+)?(?:\w+\s+)?{re.escape(name)}\b", opening):
+            return "Guten Tag."
+    return opening
+
+
 async def generate_scenario(part: str, **ai) -> Dict[str, Any]:
     spec = PARTS[part]
     prompt = f"""Du erstellst Übungsmaterial für die Fachsprachenprüfung der Gesundheitsfachberufe in Bayern (Beruf: ATA, Niveau B2).
@@ -114,7 +123,7 @@ Regeln:
 
 Antworte nur mit JSON:
 {{"title": "kurzer Titel", "situation": "2-4 Sätze: Rolle, Ort, Anlass", "facts": ["4-8 kurze Angaben, Format 'Name: ...'"],
-"tasks": ["..."], "partner": "Name und Rolle", "partner_notes": "3-5 Sätze", "opening": "erster kurzer Satz der Partnerin/des Partners"}}"""
+"tasks": ["..."], "partner": "Name und Rolle", "partner_notes": "3-5 Sätze", "opening": "erster kurzer Satz, den die Partnerin/der Partner zum Prüfling sagt (nie der Satz des Prüflings)"}}"""
     data = await call_ai_json(prompt, temperature=0.9, **ai)
     # Sınırlar app.FspScenario ile aynıdır; aşan senaryo konuşmada reddedilirdi.
     limits = {"title": 300, "situation": 3000, "partner": 300, "partner_notes": 3000, "opening": 600}
@@ -123,6 +132,7 @@ Antworte nur mit JSON:
     # Küçük modeller ATA ile OTA'yı karıştırıyor; adayın mesleği hep ATA'dır.
     scenario["situation"] = _as_ata(scenario["situation"])
     scenario["tasks"] = [_as_ata(t) for t in _strings(data.get("tasks"), 6)]
+    scenario["opening"] = _partner_opening(scenario["opening"], scenario["partner"])
     if not (scenario["title"] and scenario["situation"] and scenario["tasks"]):
         raise AiError("bad_output")
     return scenario
@@ -194,9 +204,23 @@ Antworte nur mit JSON:
     prompt += output_language_rule(language, 'nur "comment", "strengths", "improvements" und "why"')
     data = await call_ai_json(prompt, temperature=0.1, **ai)
     result = build_result(part, data)
+    # Yalnızca adayın gerçekten yazdığı cümle düzeltilir; küçük alıntı hataları asıl metinle değiştirilir.
+    own = "\n".join(m["text"] for m in messages if m["role"] == "user")
+    for correction in result["corrections"]:
+        correction["original"] = _quote(correction["original"], own)
     result["corrections"] = [c for c in result["corrections"]
-                             if not (_ATA.search(c["original"]) and not _ATA.search(c["better"]))]
+                             if c["original"] and not (_ATA.search(c["original"]) and not _ATA.search(c["better"]))]
     return await _proofread(result, **ai)
+
+
+def _quote(quoted: str, own: str) -> str:
+    """Alıntının adayın metnindeki aslı; yoksa boş."""
+    if quoted in own:
+        return quoted
+    words, size = own.split(), len(quoted.split())
+    parts = [" ".join(words[i:i + size]) for i in range(max(1, len(words) - size + 1))]
+    best = max(parts, key=lambda part: SequenceMatcher(None, part.lower(), quoted.lower()).ratio(), default="")
+    return best if SequenceMatcher(None, best.lower(), quoted.lower()).ratio() >= 0.8 else ""
 
 
 _ATA = re.compile("Anästhesietechnisch", re.I)

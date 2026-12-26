@@ -94,12 +94,22 @@ class ShapeTests(unittest.IsolatedAsyncioTestCase):
             {"original": "ich bin Ihre Anästhesietechnische Assistentin", "better": "ich bin Ihre Operationstechnische Assistentin"},
             {"original": "Haben Sie noch Frage an mich?", "better": "Haben Sie noch Fragen an ich?"}]}
         ai = AsyncMock(side_effect=[graded, {"0": "Haben Sie noch Fragen an mich?"}])
+        talk = [{"role": "user", "text": "Hallo, ich bin Ihre Anästhesietechnische Assistentin. Haben Sie noch Frage an mich?"}]
         with patch.object(fsp_trainer, "call_ai_json", ai):
-            result = await fsp_trainer.evaluate("t1", {}, [{"role": "user", "text": "x"}], "tr", api_key=KEY)
+            result = await fsp_trainer.evaluate("t1", {}, talk, "tr", api_key=KEY)
         self.assertEqual([c["better"] for c in result["corrections"]], ["Haben Sie noch Fragen an mich?"])
         with patch.object(fsp_trainer, "call_ai_json", AsyncMock(side_effect=[graded, AiError("quota")])):
-            result = await fsp_trainer.evaluate("t1", {}, [{"role": "user", "text": "x"}], "tr", api_key=KEY)
+            result = await fsp_trainer.evaluate("t1", {}, talk, "tr", api_key=KEY)
         self.assertEqual(len(result["corrections"]), 1)
+
+    def test_fsp_quotes_and_opening(self):
+        own = "Guten Tag. Haben Sie Allergie oder nehmen Sie Medikamente?"
+        self.assertEqual(fsp_trainer._quote("Habens Sie Allergie", own), "Haben Sie Allergie")
+        self.assertEqual(fsp_trainer._quote("Der Blutdruck ist hoch", own), "")
+        check = fsp_trainer._partner_opening
+        self.assertEqual(check("Guten Tag, Herr Huber. Mein Name ist...", "Herr Karl Huber, Patient"), "Guten Tag.")
+        for fine in ("Guten Tag, ich bin Herr Huber.", "Grüß Gott, ich habe Angst."):
+            self.assertEqual(check(fine, "Herr Karl Huber, Patient"), fine)
 
     def test_fsp_grades(self):
         ids = [c[0] for c in fsp_trainer.PARTS["t1"]["criteria"]]
