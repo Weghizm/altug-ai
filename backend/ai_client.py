@@ -29,7 +29,8 @@ VISION_MODELS = {
     "openai": ["gpt-4o-mini", "gpt-4.1-mini"],
 }
 RETRY_WAIT = 6.0
-MODEL_TIMEOUT = 45.0  # Takılan modeli bekleme, yedeğe geç.
+MODEL_TIMEOUT = 70.0  # Takılan modeli bekleme, yedeğe geç.
+SECOND_REQUEST_AFTER = 20.0  # Ücretsiz modeller ara sıra tek bir istekte takılıyor.
 
 MESSAGES = {
     "invalid_key": "API anahtarı geçersiz veya yetkisiz. Sınavlar bölümündeki yapay zeka ayarlarından anahtarınızı kontrol edin.",
@@ -136,6 +137,23 @@ async def _candidate_models(provider: str, api_key: str, model_name: str, has_im
     return list(dict.fromkeys(m for m in models if m))
 
 
+async def _post(client: httpx.AsyncClient, url: str, **request) -> httpx.Response:
+    """Yanıt gecikirse aynı isteği bir kez daha gönderir ve ilk başarılı yanıtı döner."""
+    running = {asyncio.create_task(client.post(url, **request))}
+    try:
+        done, running = await asyncio.wait(running, timeout=SECOND_REQUEST_AFTER)
+        if not done:
+            running.add(asyncio.create_task(client.post(url, **request)))
+        while True:
+            for task in done:
+                if not running or (not task.exception() and task.result().status_code == 200):
+                    return task.result()
+            done, running = await asyncio.wait(running, return_when=asyncio.FIRST_COMPLETED)
+    finally:
+        for task in running:
+            task.cancel()
+
+
 async def call_ai_json(
     prompt: str,
     api_key: str,
@@ -168,8 +186,8 @@ async def call_ai_json(
                     payload = _chat_request(model, prompt, pictures, temperature, max_tokens, plain)
                 try:
                     has_backup = position < len(models) - 1
-                    response = await client.post(url, headers=headers, json=payload,
-                                                 timeout=min(timeout, MODEL_TIMEOUT) if has_backup else timeout)
+                    response = await _post(client, url, headers=headers, json=payload,
+                                           timeout=min(timeout, MODEL_TIMEOUT) if has_backup else timeout)
                     if response.status_code == 200:
                         result = (parse or _extract_json)(_read_text(active, response.json(), allow_cut=bool(parse)))
                         if isinstance(result, dict) and (result or not parse):

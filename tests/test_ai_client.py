@@ -1,3 +1,4 @@
+import asyncio
 import json
 import os
 import sys
@@ -52,6 +53,37 @@ class ClientTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(ai_client.AiError) as err:
             await ai_client.call_ai_json("p", KEY, **{"provider": "openai", **kwargs})
         return err.exception
+
+    async def test_stuck_request_is_sent_again(self):
+        calls = []
+
+        class Client:
+            async def post(self, url, **_):
+                calls.append(url)
+                if len(calls) == 1:
+                    await asyncio.sleep(30)
+                return httpx.Response(200)
+
+        with patch("ai_client.SECOND_REQUEST_AFTER", 0.01):
+            response = await asyncio.wait_for(ai_client._post(Client(), "u"), 2)
+        self.assertEqual((response.status_code, len(calls)), (200, 2))
+
+    async def test_timeout_moves_on_to_the_backup_model(self):
+        class Client:
+            async def post(self, url, **_):
+                if "flash-lite" in url:
+                    raise httpx.ReadTimeout("slow")
+                return httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": '{"a": 1}'}]}}]})
+
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *_):
+                return False
+
+        with patch("ai_client.httpx.AsyncClient", lambda **_: Client()):
+            result = await ai_client.call_ai_json("p", KEY, "gemini-3.5-flash-lite", "gemini")
+        self.assertEqual(result, {"a": 1})
 
     async def test_each_provider_uses_its_own_host(self):
         for provider, host in (("nvidia", "integrate.api.nvidia.com"), ("groq", "api.groq.com"),
