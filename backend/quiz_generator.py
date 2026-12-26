@@ -1,3 +1,5 @@
+import re
+import random
 from typing import List, Dict, Any
 
 import ai_shapes as shapes
@@ -182,3 +184,19 @@ def clean_questions(raw: Any, question_type: str) -> List[Dict[str, Any]]:
             item.update(options=options, correct_answer_index=int(correct))
         result.append(item)
     return result
+
+
+_LETTER = re.compile(r"^\s*[A-Ea-e]\s*[).:-]\s*")
+_NAMES_A_LETTER = re.compile(r"(?<!\w)[A-E](?:\)|['’ -]*(?:şık|seçene|option|antwort))|(?:option|antwort|şık)\w*\s+[A-E](?!\w)", re.I)
+
+
+def shuffle_options(questions: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Modeller doğru cevabı çoğunlukla B'ye koyar. Açıklaması harf anan soru olduğu gibi kalır."""
+    for q in questions:
+        options = q.get("options") or []
+        if len(options) < 2 or _NAMES_A_LETTER.search(f"{q.get('explanation', '')} {q.get('key_point', '')}"):
+            continue
+        order = random.sample(range(len(options)), len(options))
+        q["options"] = [f"{chr(65 + i)}) {_LETTER.sub('', options[old])}" for i, old in enumerate(order)]
+        q["correct_answer_index"] = order.index(q["correct_answer_index"])
+    return questions

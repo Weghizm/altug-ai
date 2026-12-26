@@ -11,9 +11,11 @@ os.environ.setdefault("ALTUG_DATA_DIR", tempfile.mkdtemp())
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
 import ai_shapes as shapes
 import anamnesis_solver
+import chat_assistant
 import db
 import fsp_trainer
 import kp_simulator as kp
+import quiz_generator
 from ai_client import AiError
 from languages import detect_language
 
@@ -112,6 +114,18 @@ class ShapeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["differential_diagnoses"][0]["diagnosis"], "LAE")
         with self.assertRaises(AiError):
             anamnesis_solver.clean_analysis({})
+
+    def test_chat_shows_formulas_as_text(self):
+        self.assertEqual(chat_assistant._plain_formulas(r"$\text{CO}_2$ ve ($EtCO_2$) $\geq$ 45, 5 $ ve 6 $"), "CO₂ ve (EtCO₂) ≥ 45, 5 $ ve 6 $")
+
+    def test_shuffled_options_keep_the_right_answer(self):
+        for _ in range(20):
+            q = {"options": ["A) eins", "B) zwei", "C) drei"], "correct_answer_index": 1, "explanation": "weil"}
+            q = quiz_generator.shuffle_options([q])[0]
+            self.assertEqual(q["options"][q["correct_answer_index"]][3:], "zwei")
+            self.assertEqual([o[:3] for o in q["options"]], ["A) ", "B) ", "C) "])
+        fixed = {"options": ["A) eins", "B) zwei"], "correct_answer_index": 1, "explanation": "A) ist falsch."}
+        self.assertEqual(quiz_generator.shuffle_options([dict(fixed)]), [fixed])
 
     def test_chat_history_returns_the_latest_messages(self):
         user = uuid.uuid4().hex

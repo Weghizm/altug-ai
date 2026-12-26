@@ -35,7 +35,7 @@ from db import (
     save_kp_attempt, get_kp_attempts, get_kp_progress, delete_kp_attempt
 )
 from pdf_processor import extract_pdf_structure, get_topic_content, analyze_kp_alignment
-from quiz_generator import generate_quiz_prompt, clean_questions
+from quiz_generator import generate_quiz_prompt, clean_questions, shuffle_options
 from chat_assistant import prepare_chat_context, answer_chat
 from anamnesis_solver import solve_anamnesis_case
 from case_translation import translate_analysis
@@ -579,7 +579,7 @@ async def generate_quiz_endpoint(req: GenerateQuizRequest, current_user: dict = 
         language=language,
     )
     quiz_data = await call_ai_json(prompt + language_note(language), api_key, model_name, req.provider, temperature=0.3)
-    questions = clean_questions(quiz_data.get("questions"), question_type)[: req.question_count]
+    questions = shuffle_options(clean_questions(quiz_data.get("questions"), question_type)[: req.question_count])
     if not questions:
         raise AiError("bad_output")
 

@@ -1,3 +1,4 @@
+import re
 from typing import List, Dict, Optional
 from ai_client import call_ai_text
 from languages import language_note
@@ -59,6 +60,18 @@ def prepare_chat_context(doc_id: Optional[str] = None, user_message: str = "", u
 
     return "\n\n".join(context_parts)
 
+def _plain_formulas(text: str) -> str:
+    """Sohbet ekranı LaTeX göstermez: $\\text{CO}_2$ -> CO₂."""
+    def plain(match):
+        body = re.sub(r"\\(?:text|mathrm|mathbf)\{([^{}]*)\}", r"\1", match.group(1))
+        for code, sign in (("\\rightarrow", "→"), ("\\to", "→"), ("\\geq", "≥"), ("\\ge", "≥"), ("\\leq", "≤"),
+                           ("\\le", "≤"), ("\\times", "×"), ("\\approx", "≈"), ("\\uparrow", "↑"),
+                           ("\\downarrow", "↓"), ("\\mu", "µ"), ("\\%", "%"), ("^\\circ", "°"), ("\\,", " ")):
+            body = body.replace(code, sign)
+        return re.sub(r"_\{?(\d+)\}?", lambda m: m.group(1).translate(str.maketrans("0123456789", "₀₁₂₃₄₅₆₇₈₉")), body)
+    return re.sub(r"\$([^$\n]*[\\_^][^$\n]*)\$", plain, text)
+
+
 async def answer_chat(
     messages: List[Dict[str, str]],
     context_text: str,
@@ -75,4 +88,5 @@ async def answer_chat(
         prompt += f"\n[ÖNCEKİ KONUŞMA]:\n{talk}\n"
     prompt += f"\n[YANITLANACAK MESAJ]:\n{messages[-1]['content']}\n"
     prompt += "\nAntworte vollständig auf Deutsch.\n" if language == "de" else language_note(language, "Die gesamte Antwort")
-    return await call_ai_text(prompt, api_key, model_name, provider, images)
+    prompt += "\nKein LaTeX und keine Dollarzeichen für Formeln: CO₂, EtCO₂ und Einheiten als normalen Text schreiben.\n"
+    return _plain_formulas(await call_ai_text(prompt, api_key, model_name, provider, images))
