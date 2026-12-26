@@ -1342,7 +1342,7 @@ class KpPracticalEvaluateRequest(BaseModel):
 
 class KpTranslateRequest(BaseModel):
     data: dict
-    target_language: str = "tr"
+    target_language: Literal["tr", "de", "en", "fa", "ar"] = "tr"
     api_key: Optional[str] = None
     provider: Optional[str] = None
     model_name: Optional[str] = None

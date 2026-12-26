@@ -10,6 +10,7 @@ import uuid
 import random
 import asyncio
 import math
+import time
 import httpx
 from typing import Dict, Any, List, Optional
 
@@ -47,6 +48,13 @@ def _validated_grade(result: Dict[str, Any]) -> Dict[str, Any]:
     return result
 
 
+# Düşünme payı da çıktı sınırına dahildir; dar sınır JSON'u yarıda keser.
+GEMINI_MAX_TOKENS = 16384
+CHAT_MAX_TOKENS = 6000
+CALL_TIMEOUT = 90.0
+TOTAL_TIMEOUT = 150.0
+
+
 def _extract_json(raw_text: str) -> Dict[str, Any]:
     text = (raw_text or "").strip()
     if text.startswith("```"):
@@ -56,7 +64,11 @@ def _extract_json(raw_text: str) -> Dict[str, Any]:
     end = text.rfind("}")
     if start != -1 and end != -1 and end > start:
         text = text[start : end + 1]
-    return json.loads(text, strict=False)
+    try:
+        return json.loads(text, strict=False)
+    except ValueError:
+        # Modellerin sık yaptığı hata: son öğeden sonra fazladan virgül.
+        return json.loads(re.sub(r",(\s*[}\]])", r"\1", text), strict=False)
 
 
 def _detect_provider(api_key: str, explicit_provider: Optional[str] = None) -> str:
@@ -86,7 +98,8 @@ async def _call_openai_compat_json(
         "Authorization": f"Bearer {api_key.strip()}",
     }
     errors: List[str] = []
-    async with httpx.AsyncClient(timeout=45.0) as client:
+    deadline = time.monotonic() + TOTAL_TIMEOUT
+    async with httpx.AsyncClient(timeout=CALL_TIMEOUT) as client:
         for model in candidate_models:
             payload = {
                 "model": model,
@@ -98,9 +111,11 @@ async def _call_openai_compat_json(
                     {"role": "user", "content": prompt},
                 ],
                 "temperature": temperature,
-                "max_tokens": 3500,
+                "max_tokens": CHAT_MAX_TOKENS,
             }
             for attempt in range(2):
+                if time.monotonic() > deadline:
+                    break
                 try:
                     resp = await client.post(base_url, headers=headers, json=payload)
                     if resp.status_code == 200:
@@ -118,7 +133,7 @@ async def _call_openai_compat_json(
                         errors.append(f"{model}: HTTP {resp.status_code} {resp.text[:140]}")
                         break
                 except Exception as exc:
-                    errors.append(f"{model}: {str(exc)[:100]}")
+                    errors.append(f"{model}: {type(exc).__name__} {str(exc)[:100]}")
                     await asyncio.sleep(0.8)
     raise RuntimeError("LLM API hatası: " + " | ".join(errors[-3:]))
 
@@ -193,7 +208,7 @@ async def _call_gemini_json(
         "contents": [{"parts": [{"text": prompt}]}],
         "generationConfig": {
             "temperature": temperature,
-            "maxOutputTokens": 4096,
+            "maxOutputTokens": GEMINI_MAX_TOKENS,
             "responseMimeType": "application/json",
         },
     }
@@ -204,10 +219,13 @@ async def _call_gemini_json(
     }
 
     errors: List[str] = []
-    async with httpx.AsyncClient(timeout=28.0) as client:
+    deadline = time.monotonic() + TOTAL_TIMEOUT
+    async with httpx.AsyncClient(timeout=CALL_TIMEOUT) as client:
         for model in candidate_models:
             url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
             for attempt in range(2):
+                if time.monotonic() > deadline:
+                    break
                 try:
                     resp = await client.post(url, headers=headers, json=payload)
                     if resp.status_code == 200:
@@ -229,7 +247,7 @@ async def _call_gemini_json(
                         errors.append(f"{model}: HTTP {resp.status_code} {resp.text[:140]}")
                         break
                 except Exception as exc:
-                    errors.append(f"{model}: {str(exc)[:100]}")
+                    errors.append(f"{model}: {type(exc).__name__} {str(exc)[:100]}")
                     break
     raise RuntimeError("Gemini API hatası: " + " | ".join(errors[-3:]))
 
@@ -1103,6 +1121,18 @@ def _mock_evaluate_practical(scenario_data: Dict[str, Any], user_actions: Dict[s
 # 3. ANLIK ÇEVİRİ (TR <-> DE)
 # ==============================================================================
 
+async def _translate_or_keep(data, language, api_key, model_name, provider) -> Dict[str, Any]:
+    """Çeviri olmazsa vakayı aynen, açıklamasıyla döner."""
+    from ai_client import MESSAGES, AiError  # ai_client bu modülü içe aktarır
+    from case_translation import translate_case
+    try:
+        return await translate_case(data, language, api_key, model_name, provider)
+    except AiError as exc:
+        return {**data, "ai_error": str(exc)}
+    except Exception:
+        return {**data, "ai_error": MESSAGES["bad_output"]}
+
+
 async def translate_oral_case(
     case_data: Dict[str, Any],
     target_language: str = "tr",
@@ -1130,33 +1160,7 @@ async def translate_oral_case(
         res["ai_error"] = "Gemini API key eksik olduğu için canlı çeviri yapılamadı."
         return res
 
-    target_desc = (
-        "ins professionelle medizinische Deutsch (DGAI/RKI/ATA-OTA-APrV-Standard)"
-        if target_language == "de"
-        else "akıcı ve doğru Tıp Türkçesine (önemli Almanca sınav terimleri parantez içinde korunabilir)"
-    )
-
-    prompt = f"""Übersetze das folgende ATA-Kenntnisprüfung-Fallbeispiel vollständig {target_desc}.
-WICHTIG:
-- Behalte die exakte JSON-Struktur und ALLE technischen IDs ("case_id", "questions[].id", "questions[].kb_id") unverändert bei!
-- Übersetze "title", "setting", "patient_vignette", "vitals_and_labs", "prep_checklist", sowie bei jeder Frage "kb_label", "question", "hints" und "model_answer".
-- Setze "language" auf "{target_language}".
-
-Eingabe-JSON:
-{json.dumps(case_data, ensure_ascii=False)}
-
-Antworte AUSSCHLIESSLICH mit dem übersetzten reinen JSON-Objekt."""
-
-    try:
-        translated = await _call_gemini_json(prompt + language_note(target_language), api_key=api_key, model_name=model_name, temperature=0.2, provider=provider)
-        translated["case_id"] = case_data.get("case_id", translated.get("case_id"))
-        translated["language"] = target_language
-        translated["is_mock"] = False
-        return translated
-    except Exception as exc:
-        res = dict(case_data)
-        res["ai_error"] = str(exc)
-        return res
+    return await _translate_or_keep(case_data, target_language, api_key, model_name, provider)
 
 
 async def translate_practical_scenario(
@@ -1181,32 +1185,4 @@ async def translate_practical_scenario(
         res["ai_error"] = "Gemini API key eksik olduğu için canlı çeviri yapılamadı."
         return res
 
-    target_desc = (
-        "ins professionelle medizinische Deutsch (DGAI/RKI/ATA-OTA-APrV-Standard)"
-        if target_language == "de"
-        else "akıcı ve doğru Tıp Türkçesine (önemli Almanca terimler parantez içinde korunabilir)"
-    )
-
-    prompt = f"""Übersetze das folgende praktische ATA-Prüfungsszenario vollständig {target_desc}.
-WICHTIG:
-- Behalte die exakte JSON-Struktur und ALLE technischen IDs ("scenario_id", "domain_id", "urgency", "phases[].phase_id") unverändert bei!
-- Übersetze "domain_title", "op_title", "patient_summary", "vitals_baseline" sowie bei jeder Phase "title", "situation_prompt", "critical_checkpoints" und "model_action".
-- Setze "language" auf "{target_language}".
-
-Eingabe-JSON:
-{json.dumps(scenario_data, ensure_ascii=False)}
-
-Antworte AUSSCHLIESSLICH mit dem übersetzten reinen JSON-Objekt."""
-
-    try:
-        translated = await _call_gemini_json(prompt + language_note(target_language), api_key=api_key, model_name=model_name, temperature=0.2, provider=provider)
-        translated["scenario_id"] = scenario_data.get("scenario_id", translated.get("scenario_id"))
-        translated["domain_id"] = scenario_data.get("domain_id", translated.get("domain_id"))
-        translated["urgency"] = scenario_data.get("urgency", translated.get("urgency"))
-        translated["language"] = target_language
-        translated["is_mock"] = False
-        return translated
-    except Exception as exc:
-        res = dict(scenario_data)
-        res["ai_error"] = str(exc)
-        return res
+    return await _translate_or_keep(scenario_data, target_language, api_key, model_name, provider)

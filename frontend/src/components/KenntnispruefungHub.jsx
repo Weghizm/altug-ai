@@ -1,5 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { apiFetch } from '../api';
+import { LANGUAGES } from '../i18nRuntime';
 import { PROVIDERS, useAiSettings } from '../aiSettings';
 import AiSettingsPanel from './AiSettingsPanel';
 import AnamnesisSolver from './AnamnesisSolver';
@@ -107,43 +108,54 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
     }
   };
 
+  // Bir vakanın hazır çevirileri: dil değiştirince yeniden istek gitmez, geri dönünce özgün metin gelir.
+  const versions = useRef(new WeakMap());
+
+  // Çevrilmiş vakayı, çevrilemezse null döner.
+  const translateItem = async (kind, item, newLang) => {
+    const known = versions.current.get(item) || { source: item, [item.language]: item };
+    if (!known[newLang]) {
+      const res = await apiFetch(`/api/kp/${kind}/translate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ data: known.source, target_language: newLang, ...ai.payload }),
+      });
+      const d = await safeJson(res);
+      const result = d.case || d.scenario;
+      if (!res.ok || !result || result.ai_error) {
+        setErrorMsg(result?.ai_error ? `AI Çeviri Uyarısı: ${result.ai_error}` : typeof d.detail === 'string' ? d.detail : 'Çeviri yapılamadı.');
+        return null;
+      }
+      known[newLang] = result;
+    }
+    versions.current.set(item, known);
+    versions.current.set(known[newLang], known);
+    return known[newLang];
+  };
+
   const handleExamLangChange = async (newLang) => {
+    const previous = examLang;
     setExamLang(newLang);
-    if (!oralCase && !pracScenario) return;
-    if (!ensureKey()) return;
+    const jobs = [['oral', oralCase, setOralCase], ['practical', pracScenario, setPracScenario]]
+      .filter(([, item]) => item && item.language !== newLang);
+    if (!jobs.length) return;
+    const ready = jobs.every(([, item]) => versions.current.get(item)?.[newLang]);
+    if (!ready && !ensureKey()) {
+      setExamLang(previous);
+      return;
+    }
 
     setTranslating(true);
     setErrorMsg('');
     try {
-      if (oralCase && oralCase.language !== newLang) {
-        const res = await apiFetch('/api/kp/oral/translate', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ data: oralCase, target_language: newLang, ...ai.payload }),
-        });
-        const d = await safeJson(res);
-        if (d.success && d.case) {
-          setOralCase(d.case);
-          if (d.case.ai_error) setErrorMsg(`AI Çeviri Uyarısı: ${d.case.ai_error}`);
-        } else {
-          setErrorMsg(d.detail || 'Çeviri yapılamadı.');
-        }
-      }
-      if (pracScenario && pracScenario.language !== newLang) {
-        const res = await apiFetch('/api/kp/practical/translate', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ data: pracScenario, target_language: newLang, ...ai.payload }),
-        });
-        const d = await safeJson(res);
-        if (d.success && d.scenario) {
-          setPracScenario(d.scenario);
-          if (d.scenario.ai_error) setErrorMsg(`AI Çeviri Uyarısı: ${d.scenario.ai_error}`);
-        } else {
-          setErrorMsg(d.detail || 'Çeviri yapılamadı.');
-        }
+      for (const [kind, item, setItem] of jobs) {
+        const result = await translateItem(kind, item, newLang);
+        if (result) setItem((now) => (now === item ? result : now));
+        // Menü eski dile döner; aynı dil seçilerek yeniden denenebilir.
+        else setExamLang(item.language || previous);
       }
     } catch (err) {
+      setExamLang(previous);
       setErrorMsg('Çeviri hatası: ' + err.message);
     } finally {
       setTranslating(false);
@@ -411,8 +423,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
                   onChange={(e) => handleExamLangChange(e.target.value)}
                   className="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-200 font-semibold disabled:opacity-50"
                 >
-                  <option value="de">Deutsch</option>
-                  <option value={isDe ? 'tr' : lang}>Türkçe</option>
+                  {LANGUAGES.map((l) => <option key={l.id} value={l.id} lang={l.id} translate="no">{l.name}</option>)}
                 </select>
               </>
             )}

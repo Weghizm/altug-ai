@@ -1,6 +1,6 @@
 """Tüm sağlayıcılar için ortak AI istemcisi: JSON üretimi, fotoğraf desteği ve anahtar testi."""
 import asyncio
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 import httpx
 
@@ -106,7 +106,7 @@ def _chat_request(model, prompt, images, temperature):
     }
 
 
-def _read_text(provider: str, data: Dict[str, Any]) -> str:
+def _read_text(provider: str, data: Dict[str, Any], allow_cut: bool = False) -> str:
     if provider == "gemini":
         candidate = (data.get("candidates") or [{}])[0]
         text = "".join(p.get("text", "") for p in (candidate.get("content") or {}).get("parts", []))
@@ -115,7 +115,7 @@ def _read_text(provider: str, data: Dict[str, Any]) -> str:
         choice = (data.get("choices") or [{}])[0]
         text = (choice.get("message") or {}).get("content") or ""
         cut = choice.get("finish_reason") == "length"
-    if cut:
+    if cut and not allow_cut:
         raise AiError("too_large")
     return text
 
@@ -141,8 +141,10 @@ async def call_ai_json(
     images: Optional[List[Dict[str, str]]] = None,
     temperature: float = 0.2,
     timeout: float = 120.0,
+    parse: Optional[Callable[[str], Dict[str, Any]]] = None,
 ) -> Dict[str, Any]:
-    """Seçili sağlayıcıdan JSON alır. Model hata verirse yedek modele geçer; başarısızlıkta AiError yükseltir."""
+    """Seçili sağlayıcıdan JSON alır. Model hata verirse yedek modele geçer; başarısızlıkta AiError yükseltir.
+    parse verilirse yarım kalan yanıt da ona geçer; boş sözlük geçersiz yanıt sayılır."""
     active = _detect_provider(api_key, provider)
     pictures = image_parts(images)
     models = await _candidate_models(active, api_key, model_name, bool(pictures))
@@ -162,8 +164,8 @@ async def call_ai_json(
                 try:
                     response = await client.post(url, headers=headers, json=payload)
                     if response.status_code == 200:
-                        result = _extract_json(_read_text(active, response.json()))
-                        if isinstance(result, dict):
+                        result = (parse or _extract_json)(_read_text(active, response.json(), allow_cut=bool(parse)))
+                        if isinstance(result, dict) and (result or not parse):
                             return result
                         codes.append("bad_output")
                         continue
