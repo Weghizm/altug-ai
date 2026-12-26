@@ -1,7 +1,6 @@
 from __future__ import annotations
-import os
-import json
-from ai_client import call_ai_json
+import ai_shapes as shapes
+from ai_client import AiError, call_ai_json
 from languages import language_note
 from typing import Dict, Any, Optional, List
 
@@ -117,111 +116,30 @@ async def solve_anamnesis_case(
 
     if not images and image_base64:
         images = [{"base64": image_base64, "mime_type": image_mime_type or "image/jpeg"}]
-    return await call_ai_json(user_text, api_key, model_name, provider, images=images)
+    return clean_analysis(await call_ai_json(user_text, api_key, model_name, provider, images=images))
 
-def generate_mock_anamnesis_solution(language: str = "tr") -> Dict[str, Any]:
-    """
-    API anahtarı olmadan veya test için örnek anamnez çözümü.
-    """
-    if language.lower() == "de":
-        return {
-            "title": "Akutes Koronarsyndrom (STEMI) - Fallanalyse",
-            "anamnesis_summary": "62-jähriger männlicher Patient mit akut einsetzenden, retrosternalen Druckschmerzen mit Ausstrahlung in den linken Arm und Unterkiefer seit 45 Minuten. Begleitsymptome: Kaltschweißigkeit, Dyspnoe, Übelkeit. Vorerkrankungen: Arterielle Hypertonie, Nikotinabusus (30 py).",
-            "suspected_diagnosis": {
-                "diagnosis": "Akuter Myokardinfarkt mit ST-Hebung (STEMI) der Vorderwand",
-                "rationale": "Typischer Vernichtungsschmerz mit typischer Ausstrahlung, vegetativer Begleitsymptomatik und kardiovaskulärem Risikoprofil. Im EKG signifikante ST-Hebungen in V1-V4."
-            },
-            "differential_diagnoses": [
-                {
-                    "diagnosis": "Akute Aortendissektion (Typ Stanford A)",
-                    "distinction": "Reißender Schmerz mit Ausstrahlung in den Rücken, Blutdruckdifferenz zwischen den Armen. Ausschluss mittels CT-Angiographie."
-                },
-                {
-                    "diagnosis": "Lungenarterienembolie (LAE)",
-                    "distinction": "Plötzliche Dyspnoe, pleuritischer Schmerz, Sinustachykardie oder SI-QIII-Typ. Bestimmung von D-Dimeren und CT-Pulmonalisangiographie."
-                }
-            ],
-            "recommended_diagnostics": [
-                "1. Sofortiges 12-Kanal-EKG (innerhalb von 10 Minuten)",
-                "2. Notfall-Labor (hs-Troponin T/I, CK, CK-MB, D-Dimer, BGA, Elektrolyte)",
-                "3. Notfall-Echokardiographie (Wandbewegungsstörungen, Aortenwurzel)",
-                "4. Notfall-Koronarangiographie (Herzkatheterlabor)"
-            ],
-            "therapy_plan": {
-                "emergency_management": "Oberkörperhochlagerung, Sauerstoff bei SpO2 < 90%, kontinuierliches Monitoring, 2x großlumige venöse Zugänge, Schmerztherapie (Morphin i.v.), Sedierung bei Angst.",
-                "definitive_treatment": "Duale Thrombozytenaggregationshemmung (DAPT: ASS 150-300 mg p.o./i.v. + Ticagrelor 180 mg) + Heparin i.v. Unverzügliche perkutane Koronarintervention (PCI, Zielzeit < 90-120 min)."
-            },
-            "detailed_explanation": "Bei dem vorliegenden Patienten handelt es sich um einen zeitkritischen kardialen Notfall. Die Diagnose eines STEMI erfordert keine Troponin-Werte vor der Reperfusion; die Indikation zur sofortigen Koronarangiographie wird primär anhand des klinischen Bildes und des EKGs gestellt.",
-            "clinical_pearls": "Time is muscle! Bei V.a. STEMI darf der Transport ins Herzkatheterlabor durch keine weiteren diagnostischen Maßnahmen verzögert werden."
-        }
-    else:
-        return {
-            "title": "Akut Koroner Sendrom (STEMI) - Detaylı Anamnez ve Vaka Çözümü",
-            "anamnesis_summary": "62 yaşında erkek hasta, 45 dakika önce ani başlayan, göğüs arkasında baskı tarzında (retrosternal) sol kola ve çeneye yayılan şiddetli göğüs ağrısı ile başvurdu. Eşlik eden semptomlar: Soğuk terleme, dispne ve bulantı. Özgeçmiş: Hipertansiyon, 30 paket/yıl sigara.",
-            "suspected_diagnosis": {
-                "diagnosis": "Akut ST Yükselmeli Ön Duvar Miyokard Enfarktüsü (Anterior STEMI)",
-                "rationale": "Baskı tarzında tipik anjinal ağrı, sol kol/çene yayılımı, vejetatif semptomlar ve yüksek kardiyovasküler risk faktörleri tablosuyla tam uyumludur."
-            },
-            "differential_diagnoses": [
-                {
-                    "diagnosis": "Aort Diseksiyonu (Stanford Tip A)",
-                    "distinction": "Sırta vuran yırtıcı ağrı, kollar arası tansiyon farkı. Kontrastlı Toraks BT anjiyo ile dışlanır."
-                },
-                {
-                    "diagnosis": "Pulmoner Emboli",
-                    "distinction": "Plöretik ağrı, taşipne, hipoksi, D-Dimer yüksekliği ve EKG'de S1Q3T3 paterni ile ayırt edilir."
-                }
-            ],
-            "recommended_diagnostics": [
-                "1. İlk 10 dakikada 12 Derivasyonlu EKG",
-                "2. Kardiyak Biyobelirteçler (Yüksek duyarlılıklı Troponin I/T, CK-MB)",
-                "3. Yatak Başı Ekokardiyografi (Duvar hareket kusurları)",
-                "4. Acil Koroner Anjiyografi (İlk 120 dakika içinde primer PKG)"
-            ],
-            "therapy_plan": {
-                "emergency_management": "Monitörizasyon, SpO2 < 90% ise O2, İV damar yolu, Morfin 2-4 mg İV (ağrı ve anksiyete için), Nitrogliserin (hipotansiyon yoksa).",
-                "definitive_treatment": "İkili Antiagregan Tedavi (Aspirin 300 mg çiğnetme + Tikagrelor 180 mg) + Unfraksiyone Heparin 70-100 IU/kg. Derhal Primer Perkütan Koroner Girişim (PKG)."
-            },
-            "detailed_explanation": "Klinik yaklaşımda STEMI tanısı konduğu anda laboratuvar sonucu beklenmeden anjiyo ünitesi aktive edilmelidir. Süreç zamanla yarışır (Time is Muscle).",
-            "clinical_pearls": "STEMI'de reperfüzyon için biyobelirteç sonucu beklenmez; EKG ST elevasyonu ve tipik klinik doğrudan anjiyo endikasyonudur."
-        }
-
-async def translate_anamnesis_analysis(
-    analysis_data: Dict[str, Any],
-    target_language: str = "de",
-    api_key: str = "",
-    model_name: str = "",
-    provider: Optional[str] = None,
-) -> Dict[str, Any]:
-    """
-    Mevcut vaka çözümünü tek tıkla diğer dile (Almanca <-> Türkçe) eksiksiz ve terminolojiye uygun çevirir.
-    """
-    is_de = target_language.lower() == "de"
-
-    if is_de:
-        prompt = f"""Du bist ein hochqualifizierter medizinischer Fachübersetzer und Prüfer für deutsche Approbationsprüfungen (FSP / Kenntnisprüfung).
-Übersetze und adaptiere die folgende klinische Fallanalyse vollständig und fachgerecht ins DEUTSCHE.
-Verwende präzise deutsche medizinische Nomenklatur und Fachbegriffe (z.B. Verdachtsdiagnose, Differentialdiagnosen, Notfalltherapie, Leitsymptom, Aufklärungspflicht, Körperverletzung usw.).
-
-### ZU ÜBERSETZENDE FALLANALYSE (JSON):
-\"\"\"
-{json.dumps(analysis_data, ensure_ascii=False, indent=2)}
-\"\"\"
-
-### AUSGABEFORMAT:
-Antworte AUSSCHLIESSLICH im exakt gleichen JSON-Schema auf Deutsch (reines JSON ohne Markdown-Codeblock):
-"""
-    else:
-        prompt = f"""Sen uzman bir tıp hekimi ve tıbbi çevirmensin.
-Aşağıdaki klinik vaka analizini eksiksiz, anlaşılır ve Türk tıbbi terminolojisine uygun olarak TÜRKÇEYE çevir ve uyarla.
-
-### ÇEVRİLECEK VAKA ANALİZİ (JSON):
-\"\"\"
-{json.dumps(analysis_data, ensure_ascii=False, indent=2)}
-\"\"\"
-
-### ÇIKTI FORMATI:
-Birebir aynı JSON şemasında Türkçe olarak saf JSON ver:
-"""
-
-    return await call_ai_json(prompt + language_note(target_language), api_key, model_name, provider)
+def clean_analysis(data: Dict[str, Any]) -> Dict[str, Any]:
+    """Arayüzün beklediği alanlar; model farklı biçim gönderse de sayfa çökmez."""
+    diagnosis = data.get("suspected_diagnosis")
+    if not isinstance(diagnosis, dict):
+        diagnosis = {"diagnosis": diagnosis}
+    therapy = data.get("therapy_plan")
+    if not isinstance(therapy, dict):
+        therapy = {"emergency_management": therapy}
+    others = data.get("differential_diagnoses")
+    result = {
+        "title": shapes.text(data.get("title")),
+        "anamnesis_summary": shapes.text(data.get("anamnesis_summary")),
+        "suspected_diagnosis": {k: shapes.text(diagnosis.get(k)) for k in ("diagnosis", "rationale")},
+        "differential_diagnoses": [
+            {k: shapes.text(d.get(k)) for k in ("diagnosis", "distinction")} if isinstance(d, dict)
+            else {"diagnosis": shapes.text(d), "distinction": ""}
+            for d in (others if isinstance(others, list) else [])],
+        "recommended_diagnostics": shapes.texts(data.get("recommended_diagnostics")),
+        "therapy_plan": {k: shapes.text(therapy.get(k)) for k in ("emergency_management", "definitive_treatment")},
+        "detailed_explanation": shapes.text(data.get("detailed_explanation")),
+        "clinical_pearls": shapes.text(data.get("clinical_pearls")),
+    }
+    if not result["suspected_diagnosis"]["diagnosis"] and not result["detailed_explanation"]:
+        raise AiError("bad_output")
+    return result

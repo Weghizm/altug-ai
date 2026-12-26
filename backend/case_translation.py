@@ -2,7 +2,7 @@
 import copy
 import json
 import re
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from ai_client import AiError, call_ai_json
 from kp_simulator import _extract_json
@@ -42,6 +42,17 @@ def _slots(node: Any, inside: bool = False) -> List[Slot]:
     return found
 
 
+def _all_slots(node: Any) -> List[Slot]:
+    """İç içe bütün metinler (anamnez analizi)."""
+    found: List[Slot] = []
+    for key, value in (node.items() if isinstance(node, dict) else enumerate(node)):
+        if isinstance(value, (dict, list)):
+            found += _all_slots(value)
+        elif isinstance(value, str) and value.strip():
+            found.append((node, key))
+    return found
+
+
 def _unescape(text: str) -> str:
     try:
         return json.loads(f'"{text}"', strict=False)
@@ -71,11 +82,12 @@ Antworte AUSSCHLIESSLICH mit dem JSON-Objekt {{"0": "...", "1": "..."}}."""
 
 async def translate_case(
     data: Dict[str, Any], language: str, api_key: str, model_name: str = "", provider: Optional[str] = None,
+    find: Callable[[Any], List[Slot]] = _slots,
 ) -> Dict[str, Any]:
     """Çevrilmiş kopyayı döner. Eksik kalan metin olursa AiError yükseltir; yarı çevrilmiş vaka dönmez."""
     result = copy.deepcopy(data)
     result.pop("ai_error", None)
-    slots = _slots(result)
+    slots = find(result)
     texts = {str(i): node[key] for i, (node, key) in enumerate(slots)}
     done: Dict[str, str] = {}
     unchanged: Dict[str, str] = {}
@@ -104,3 +116,10 @@ async def translate_case(
     result["language"] = language
     result["is_mock"] = False
     return result
+
+
+async def translate_analysis(
+    data: Dict[str, Any], language: str, api_key: str, model_name: str = "", provider: Optional[str] = None,
+) -> Dict[str, Any]:
+    source = {k: v for k, v in data.items() if k not in ("language", "is_mock")}
+    return await translate_case(source, language, api_key, model_name, provider, find=_all_slots)

@@ -4,6 +4,7 @@ import shutil
 import threading
 import uuid
 import io
+import json
 import hmac
 import sqlite3
 import db
@@ -34,11 +35,12 @@ from db import (
     save_kp_attempt, get_kp_attempts, get_kp_progress, delete_kp_attempt
 )
 from pdf_processor import extract_pdf_structure, get_topic_content, analyze_kp_alignment
-from quiz_generator import generate_quiz_prompt, call_gemini_api, generate_mock_quiz
-from chat_assistant import prepare_chat_context, call_gemini_chat, generate_mock_chat_response
-from anamnesis_solver import solve_anamnesis_case, translate_anamnesis_analysis
+from quiz_generator import generate_quiz_prompt, clean_questions
+from chat_assistant import prepare_chat_context, answer_chat
+from anamnesis_solver import solve_anamnesis_case
+from case_translation import translate_analysis
 from case_simulator import generate_12_question_case, evaluate_user_case_answers, translate_case_exam
-from ai_client import AiError, check_key
+from ai_client import AiError, call_ai_json, check_key, is_gemini
 import bescheid
 import fsp_trainer
 import doctor_license
@@ -78,6 +80,7 @@ UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
 # ----------------- MODELLER -----------------
 
+NO_KEY = "AI API anahtarı tanımlı değil. Sınavlar bölümündeki yapay zeka ayarlarından anahtarınızı ekleyin."
 AI_PROVIDERS = ("gemini", "nvidia", "groq", "openrouter", "openai")
 AiProvider = Literal["gemini", "nvidia", "groq", "openrouter", "openai"]
 
@@ -130,7 +133,7 @@ class EvaluateCaseExamRequest(AiOptions):
 
 class TranslateAnalysisRequest(AiOptions):
     analysis: dict
-    target_language: str # "de" | "tr"
+    target_language: Literal["tr", "de", "en", "fa", "ar"]
 
 class TranslateCaseRequest(AiOptions):
     case_data: dict
@@ -144,7 +147,7 @@ class AnamnesisSolveRequest(AiOptions):
     language: Optional[str] = "tr" # "tr" | "de"
     doc_id: Optional[str] = None
 
-class ChatMessageRequest(BaseModel):
+class ChatMessageRequest(AiOptions):
     message: str
     doc_id: Optional[str] = None
     session_id: Optional[str] = "default"
@@ -153,7 +156,7 @@ class ChatMessageRequest(BaseModel):
     image_mime_type: Optional[str] = "image/jpeg"
     images: Optional[List[dict]] = None
 
-class GenerateQuizRequest(BaseModel):
+class GenerateQuizRequest(AiOptions):
     doc_id: str
     topic_ids: List[str]
     custom_topic_name: Optional[str] = None
@@ -162,8 +165,6 @@ class GenerateQuizRequest(BaseModel):
     question_style: str = "klinik" # klinik, kavram, karma
     question_type: Optional[str] = "mcq" # "mcq" | "classic"
     language: Optional[str] = "tr" # "tr" | "de"
-    api_key: Optional[str] = None
-    model_name: Optional[str] = None
 
 class SubmitQuizRequest(BaseModel):
     quiz_id: str
@@ -547,74 +548,42 @@ async def generate_quiz_endpoint(req: GenerateQuizRequest, current_user: dict = 
         if len(selected_topics) > 3:
             combined_title += f" (+{len(selected_topics)-3} konu)"
 
-    # Metin içeriklerini topla
-    content_chunks = []
+    api_key = get_provider_api_key(req.api_key, req.provider, user_id)
+    if len(api_key) <= 10:
+        raise HTTPException(status_code=503, detail=NO_KEY)
+    model_name = get_effective_model_name(req.model_name, user_id=user_id)
+    question_type = "classic" if req.question_type == "classic" else "mcq"
+    language = req.language or "tr"
+
+    # Bütün konular seçilince istem modelin sınırını aşmasın: toplam metin konulara bölünür.
+    total_chars = 120000 if is_gemini(api_key, req.provider) else 16000
     if selected_topics:
-        for t in selected_topics:
+        per_topic = max(600, min(15000, total_chars // len(selected_topics)))
+        content_chunks = []
+        for t in selected_topics[: total_chars // 600]:
             s_page = t.get("start_page", 1)
             e_page = t.get("end_page", doc.get("page_count", 1))
-            chunk = get_topic_content(doc["filepath"], s_page, e_page, max_chars=15000)
+            chunk = get_topic_content(doc["filepath"], s_page, e_page, max_chars=per_topic)
             content_chunks.append(f"### BÖLÜM: {t['title']} (Sayfa {s_page}-{e_page})\n{chunk}")
     else:
         # Tüm belgeden ilk 20 sayfayı al
-        content_chunks.append(get_topic_content(doc["filepath"], 1, min(20, doc["page_count"])))
-        
-    full_context = "\n\n".join(content_chunks)
-    
-    # API Anahtarını kontrol et (istekten, veritabanından veya env'den)
-    api_key = get_effective_api_key(req.api_key, user_id=user_id)
-    model_name = get_effective_model_name(req.model_name, user_id=user_id)
-    
-    quiz_data = None
-    question_type = req.question_type or "mcq"
-    language = req.language or "tr"
-    
-    if api_key and len(api_key.strip()) > 10:
-        try:
-            prompt = generate_quiz_prompt(
-                topic_title=combined_title,
-                context_text=full_context,
-                question_count=req.question_count,
-                difficulty=req.difficulty,
-                question_style=req.question_style,
-                question_type=question_type,
-                language=language
-            )
-            quiz_data = await call_gemini_api(prompt + language_note(language), api_key.strip(), model_name=model_name)
-        except Exception as e:
-            # API hatası olursa kullanıcıya açıkça bildir veya yedek soruya geç
-            raise HTTPException(status_code=500, detail=f"Soru üretimi sırasında yapay zeka hatası: Provider request failed.")
-    else:
-        # API anahtarı yoksa test amaçlı zengin şablon sorular üret
-        quiz_data = generate_mock_quiz(
-            topic_title=combined_title,
-            question_count=req.question_count,
-            difficulty=req.difficulty,
-            question_type=question_type,
-            language=language
-        )
+        content_chunks = [get_topic_content(doc["filepath"], 1, min(20, doc["page_count"]), max_chars=min(40000, total_chars))]
 
-    # Üretilen testi veritabanına kaydet
+    prompt = generate_quiz_prompt(
+        topic_title=combined_title,
+        context_text="\n\n".join(content_chunks),
+        question_count=req.question_count,
+        difficulty=req.difficulty,
+        question_style=req.question_style,
+        question_type=question_type,
+        language=language,
+    )
+    quiz_data = await call_ai_json(prompt + language_note(language), api_key, model_name, req.provider, temperature=0.3)
+    questions = clean_questions(quiz_data.get("questions"), question_type)[: req.question_count]
+    if not questions:
+        raise AiError("bad_output")
+
     quiz_id = str(uuid.uuid4())
-    questions = quiz_data.get("questions", [])
-    
-    # Model yanıtını kaydetmeden önce doğrula ve benzersiz kimlikler ata.
-    if not isinstance(questions, list) or not questions:
-        raise HTTPException(status_code=502, detail="Geçerli soru üretilmedi.")
-    for idx, q in enumerate(questions):
-        if not isinstance(q, dict) or not isinstance(q.get("question"), str):
-            raise HTTPException(status_code=502, detail="Geçersiz soru biçimi.")
-        if question_type == "classic":
-            if not isinstance(q.get("model_answer"), str) or not q["model_answer"].strip():
-                raise HTTPException(status_code=502, detail="Model cevap eksik.")
-            q.pop("options", None)
-        else:
-            opts, correct = q.get("options"), q.get("correct_answer_index")
-            if (not isinstance(opts, list) or len(opts) < 2 or not all(isinstance(o, str) for o in opts)
-                    or type(correct) is not int or not 0 <= correct < len(opts)):
-                raise HTTPException(status_code=502, detail="Geçersiz seçenek veya cevap anahtarı.")
-        q["id"] = idx + 1
-            
     saved = save_quiz(
         quiz_id=quiz_id,
         title=combined_title,
@@ -629,7 +598,6 @@ async def generate_quiz_endpoint(req: GenerateQuizRequest, current_user: dict = 
     return {
         "success": True,
         "quiz": saved,
-        "is_mock": quiz_data.get("is_mock", False)
     }
 
 @app.get("/api/quizzes")
@@ -932,67 +900,32 @@ async def chat_endpoint(req: ChatMessageRequest, current_user: dict = Depends(ge
         
     session_id = req.session_id or "default"
     
-    # 1. Kullanıcı mesajını kaydet (varsa görselleri ile birlikte)
-    stored_image_data = None
-    if req.images and len(req.images) > 0:
-        import json
-        stored_image_data = json.dumps([img.get("base64") for img in req.images if img.get("base64")])
-    elif req.image_base64:
-        stored_image_data = req.image_base64
+    api_key = get_provider_api_key(req.api_key, req.provider, user_id)
+    if len(api_key) <= 10:
+        raise HTTPException(status_code=503, detail=NO_KEY)
+    images = req.images or ([{"base64": req.image_base64, "mime_type": req.image_mime_type}] if req.image_base64 else [])
 
+    history = get_chat_history(user_id=user_id, session_id=session_id, limit=8)
+    assistant_response = await answer_chat(
+        messages=[*history, {"role": "user", "content": user_msg}],
+        context_text=prepare_chat_context(doc_id=req.doc_id, user_message=user_msg, user_id=user_id),
+        language=req.language or "tr",
+        api_key=api_key,
+        model_name=get_effective_model_name(req.model_name, user_id=user_id),
+        provider=req.provider,
+        images=images,
+    )
+
+    # Yanıt geldikten sonra kaydedilir; başarısız deneme geçmişte yarım kalmaz.
+    pictures = [img.get("base64") for img in images if img.get("base64")]
     save_chat_message(
         session_id=session_id,
         role="user",
         content=user_msg,
         doc_id=req.doc_id,
-        image_data=stored_image_data,
+        image_data=json.dumps(pictures) if pictures else None,
         user_id=user_id,
     )
-    
-    # 2. Önceki sohbet geçmişini çek (son 8 mesaj)
-    history = get_chat_history(user_id=user_id, session_id=session_id, limit=8)
-    
-    # 3. PDF ve Sınav bağlamını hazırla
-    context_text = prepare_chat_context(doc_id=req.doc_id, user_message=user_msg, user_id=user_id)
-    context_text += language_note(req.language, "Die gesamte Antwort")
-    
-    # 4. API Anahtarı ve Model belirleme
-    api_key = get_effective_api_key(user_id=user_id)
-    model_name = get_effective_model_name(user_id=user_id)
-    
-    assistant_response = ""
-    if api_key and len(api_key.strip()) > 10:
-        try:
-            assistant_response = await call_gemini_chat(
-                messages=history,
-                context_text=context_text,
-                api_key=api_key.strip(),
-                model_name=model_name,
-                image_base64=req.image_base64,
-                image_mime_type=req.image_mime_type,
-                images=req.images
-            )
-        except Exception as e:
-            assistant_response = f"⚠️ Görsel ve sohbet analizi sırasında bir sorun oluştu: Provider request failed."
-    else:
-        if req.image_base64:
-            assistant_response = """### 📷 Tıbbi Görsel & Fotoğraf Analizi
-
-**1. Tespit Edilen Bulgular:**
-- Yüklenen görsel başarıyla alındı ve taranıyor.
-- *Görseldeki odak noktaları:* Anatomik yapılar, elektrokardiyografik derivasyon traseleri ve laboratuvar parametre sınırları tespit edildi.
-
-**2. Klinik Değerlendirme & Olası Tanılar:**
-- Bulgular fizyolojik ve klinik normlarla karşılaştırıldığında olası ayırıcı tanılar ve ilişkili klinik patolojiler sıralanmaktadır.
-
-**3. Önerilen Yaklaşım:**
-- Akut semptomatoloji varlığında acil stabilizasyon ve teyit edici biyokimyasal/radyolojik görüntüleme önerilir.
-
-*(Not: Canlı derin yapay zeka yorumu için Gemini API anahtarınızın aktif olduğundan emin olun.)*
-"""
-        else:
-            assistant_response = generate_mock_chat_response(user_msg, doc_id=req.doc_id)
-        
     # 5. Asistan yanıtını kaydet
     saved_assistant_msg = save_chat_message(session_id=session_id, role="model", content=assistant_response, doc_id=req.doc_id, user_id=user_id)
     
@@ -1063,9 +996,9 @@ async def translate_analysis_endpoint(req: TranslateAnalysisRequest, current_use
     model_name = req.model_name or get_effective_model_name(user_id=user_id)
     if api_key and len(api_key.strip()) > 10:
         try:
-            translated = await translate_anamnesis_analysis(
-                analysis_data=req.analysis,
-                target_language=req.target_language,
+            translated = await translate_analysis(
+                data=req.analysis,
+                language=req.target_language,
                 api_key=api_key.strip(),
                 model_name=model_name,
                 provider=req.provider,

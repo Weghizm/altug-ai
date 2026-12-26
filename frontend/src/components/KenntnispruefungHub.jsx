@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { apiFetch } from '../api';
+import { apiFetch, errorDetail } from '../api';
 import { LANGUAGES } from '../i18nRuntime';
 import { PROVIDERS, useAiSettings } from '../aiSettings';
 import AiSettingsPanel from './AiSettingsPanel';
@@ -99,6 +99,12 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
 
   const [errorMsg, setErrorMsg] = useState('');
 
+  // Hata kutusu sayfanın üstünde; altta düğmeye basan da görsün.
+  const showError = (message) => {
+    setErrorMsg(message);
+    scrollToId('exam-error');
+  };
+
   const safeJson = async (res) => {
     const text = await res.text();
     try {
@@ -123,7 +129,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
       const d = await safeJson(res);
       const result = d.case || d.scenario;
       if (!res.ok || !result || result.ai_error) {
-        setErrorMsg(result?.ai_error ? `AI Çeviri Uyarısı: ${result.ai_error}` : typeof d.detail === 'string' ? d.detail : 'Çeviri yapılamadı.');
+        setErrorMsg(result?.ai_error ? `AI Çeviri Uyarısı: ${result.ai_error}` : errorDetail(d, 'Çeviri yapılamadı.'));
         return null;
       }
       known[newLang] = result;
@@ -215,11 +221,6 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
     setSubMode('oral');
     setOralLoading(true);
     setErrorMsg('');
-    setOralResult(null);
-    setOralSummary('');
-    setOralAnswers({});
-    setShowHints({});
-    setPrepSeconds(0);
     try {
       const res = await apiFetch('/api/kp/oral/generate', {
         method: 'POST',
@@ -235,16 +236,22 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
       });
       const data = await safeJson(res);
       if (data.success && data.case) {
+        // Eski vaka ve yanıtlar ancak yenisi gelince silinir.
+        setOralResult(null);
+        setOralSummary('');
+        setOralAnswers({});
+        setShowHints({});
+        setPrepSeconds(0);
         setOralCase(data.case);
         setOralStep('prep');
         if (data.case.ai_error) {
           setErrorMsg(`Gemini API Hatası (Demo moda geçildi): ${data.case.ai_error}`);
         }
       } else {
-        setErrorMsg(data.detail || 'Sözlü vaka oluşturulamadı.');
+        showError(errorDetail(data, 'Sözlü vaka oluşturulamadı.'));
       }
     } catch (err) {
-      setErrorMsg('Sunucu hatası: ' + err.message);
+      showError('Sunucu hatası: ' + err.message);
     } finally {
       setOralLoading(false);
     }
@@ -252,6 +259,10 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
 
   const handleEvaluateOral = async () => {
     if (!oralCase || !ensureKey()) return;
+    if (!Object.values(oralAnswers).some((a) => a.trim())) {
+      showError('Önce en az bir soruya yanıt yazın.');
+      return;
+    }
     setOralLoading(true);
     setErrorMsg('');
     try {
@@ -272,10 +283,10 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
         setOralStep('result');
         fetchCurriculum();
       } else {
-        setErrorMsg(data.detail || 'Değerlendirme yapılamadı.');
+        showError(errorDetail(data, 'Değerlendirme yapılamadı.'));
       }
     } catch (err) {
-      setErrorMsg('Sunucu hatası: ' + err.message);
+      showError('Sunucu hatası: ' + err.message);
     } finally {
       setOralLoading(false);
     }
@@ -289,9 +300,6 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
     setSubMode('practical');
     setPracLoading(true);
     setErrorMsg('');
-    setPracResult(null);
-    setPracActions({});
-    setActivePhaseIdx(0);
     try {
       const res = await apiFetch('/api/kp/practical/generate', {
         method: 'POST',
@@ -307,15 +315,18 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
       });
       const data = await safeJson(res);
       if (data.success && data.scenario) {
+        setPracResult(null);
+        setPracActions({});
+        setActivePhaseIdx(0);
         setPracScenario(data.scenario);
         if (data.scenario.ai_error) {
           setErrorMsg(`Gemini API Hatası (Demo moda geçildi): ${data.scenario.ai_error}`);
         }
       } else {
-        setErrorMsg(data.detail || 'Pratik senaryo oluşturulamadı.');
+        showError(errorDetail(data, 'Pratik senaryo oluşturulamadı.'));
       }
     } catch (err) {
-      setErrorMsg('Sunucu hatası: ' + err.message);
+      showError('Sunucu hatası: ' + err.message);
     } finally {
       setPracLoading(false);
     }
@@ -323,6 +334,10 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
 
   const handleEvaluatePractical = async () => {
     if (!pracScenario || !ensureKey()) return;
+    if (!Object.values(pracActions).some((a) => a.trim())) {
+      showError('Önce en az bir aşamaya yanıt yazın.');
+      return;
+    }
     setPracLoading(true);
     setErrorMsg('');
     try {
@@ -341,10 +356,10 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
         setPracResult(data.evaluation);
         fetchCurriculum();
       } else {
-        setErrorMsg(data.detail || 'Pratik değerlendirme yapılamadı.');
+        showError(errorDetail(data, 'Pratik değerlendirme yapılamadı.'));
       }
     } catch (err) {
-      setErrorMsg('Sunucu hatası: ' + err.message);
+      showError('Sunucu hatası: ' + err.message);
     } finally {
       setPracLoading(false);
     }
@@ -515,7 +530,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
       )}
 
       {errorMsg && (
-        <div className="rounded-xl bg-red-950/60 border border-red-500/40 p-3.5 text-xs text-red-200 flex items-center space-x-2">
+        <div id="exam-error" role="alert" className="scroll-mt-24 rounded-xl bg-red-950/60 border border-red-500/40 p-3.5 text-xs text-red-200 flex items-center space-x-2">
           <AlertTriangle className="w-4 h-4 text-red-400 shrink-0" />
           <span>{errorMsg}</span>
         </div>
@@ -822,7 +837,8 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
 
                       <button
                         onClick={() => handleGenerateOral()}
-                        className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200 flex items-center space-x-1.5"
+                        disabled={oralLoading}
+                        className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-xs font-bold text-slate-200 flex items-center space-x-1.5"
                       >
                         <RotateCcw className="w-3.5 h-3.5" />
                         <span>{isDe ? 'Neuer Fall' : 'Yeni Vaka'}</span>
@@ -839,13 +855,15 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
                         <span className="text-xs font-bold text-teal-300">
                           {isDe ? 'Bewertung: Einleitende Fallvorstellung' : 'Değerlendirme: Başlangıç Vaka Özeti (Fallvorstellung)'}
                         </span>
-                        <span className="px-2 py-0.5 rounded-md bg-teal-500/15 text-teal-300 text-xs font-bold">
-                          %{oralResult.summary_evaluation.score_percent}
-                        </span>
+                        {oralResult.summary_evaluation.score_percent != null && (
+                          <span className="px-2 py-0.5 rounded-md bg-teal-500/15 text-teal-300 text-xs font-bold">
+                            {oralResult.summary_evaluation.score_percent}%
+                          </span>
+                        )}
                       </div>
                       <p className="text-xs text-slate-300">{oralResult.summary_evaluation.feedback}</p>
                       {oralResult.summary_evaluation.model_summary && (
-                        <div className="rounded-xl bg-slate-950/80 border border-slate-800 p-3 text-xs text-teal-200">
+                        <div className="rounded-xl bg-slate-950/80 border border-slate-800 p-3 text-xs text-teal-200 whitespace-pre-line">
                           <span className="font-bold text-teal-400">
                             {isDe ? 'Muster-Fallvorstellung: ' : 'Örnek Vaka Özeti: '}
                           </span>
@@ -857,24 +875,24 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
 
                   {/* KB bazlı geri bildirim + model cevaplar */}
                   {(oralCase.questions || []).map((q, idx) => {
-                    const ev = (oralResult.kb_evaluations || []).find((x) => x.kb_id === q.kb_id);
+                    const ev = (oralResult.kb_evaluations || []).find((x) => x.id === q.id);
                     return (
                       <div key={q.id || `${q.kb_id}_${idx}`} className="rounded-2xl bg-slate-900/90 border border-slate-800 p-4 space-y-2.5">
                         <div className="flex items-center justify-between">
                           <span className="text-xs font-bold text-teal-300">{q.kb_label}</span>
-                          {ev && (
+                          {ev?.grade != null && (
                             <span
                               className={`px-2 py-0.5 rounded-md text-xs font-bold ${
                                 ev.grade <= 4.0 ? 'bg-emerald-500/15 text-emerald-300' : 'bg-red-500/15 text-red-300'
                               }`}
                             >
-                              {isDe ? 'Note' : 'Not'}: {ev.grade} ({ev.score_percent}%)
+                              {isDe ? 'Note' : 'Not'}: {ev.grade}{ev.score_percent != null && ` (${ev.score_percent}%)`}
                             </span>
                           )}
                         </div>
                         <div className="text-xs font-semibold text-slate-200">{q.question}</div>
                         {ev && <div className="text-xs text-slate-300">{ev.feedback}</div>}
-                        <div className="rounded-xl bg-slate-950/80 border border-slate-800 p-3 text-xs text-teal-200">
+                        <div className="rounded-xl bg-slate-950/80 border border-slate-800 p-3 text-xs text-teal-200 whitespace-pre-line">
                           <span className="font-bold text-teal-400">
                             {isDe ? 'Musterlösung: ' : 'Örnek Komisyon Cevabı: '}
                           </span>
@@ -1027,7 +1045,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
                     return (
                       <>
                         <div className="text-base font-bold text-slate-100">{ph.title}</div>
-                        <div className="text-xs sm:text-sm text-slate-200 bg-slate-950/70 border border-slate-800 rounded-xl p-3.5 leading-relaxed">
+                        <div className="text-xs sm:text-sm text-slate-200 bg-slate-950/70 border border-slate-800 rounded-xl p-3.5 leading-relaxed whitespace-pre-line">
                           {ph.situation_prompt}
                         </div>
                         <div className="flex flex-wrap gap-1.5">
@@ -1127,7 +1145,8 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
                     </button>
                     <button
                       onClick={() => handleGeneratePractical()}
-                      className="px-3.5 py-2 rounded-xl bg-teal-600 text-xs font-bold text-white"
+                      disabled={pracLoading}
+                      className="px-3.5 py-2 rounded-xl bg-teal-600 disabled:opacity-50 text-xs font-bold text-white"
                     >
                       {isDe ? 'Neue Situation' : 'Yeni Durum'}
                     </button>
@@ -1155,19 +1174,19 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
                   <div key={ph.phase_id} className="rounded-2xl bg-slate-900/90 border border-slate-800 p-4 space-y-2">
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-bold text-teal-300">{ph.title}</span>
-                      {ev && (
+                      {ev?.grade != null && (
                         <span
                           className={`px-2 py-0.5 rounded-md text-xs font-bold ${
                             ev.grade <= 4.0 ? 'bg-emerald-500/15 text-emerald-300' : 'bg-red-500/15 text-red-300'
                           }`}
                         >
-                          {isDe ? 'Note' : 'Not'}: {ev.grade} ({ev.score_percent}%)
+                          {isDe ? 'Note' : 'Not'}: {ev.grade}{ev.score_percent != null && ` (${ev.score_percent}%)`}
                         </span>
                       )}
                     </div>
                     {ev && <div className="text-xs text-slate-300">{ev.feedback}</div>}
                     {showModelInResult && (
-                      <div className="rounded-xl bg-slate-950/80 border border-slate-800 p-3 text-xs text-teal-200">
+                      <div className="rounded-xl bg-slate-950/80 border border-slate-800 p-3 text-xs text-teal-200 whitespace-pre-line">
                         <span className="font-bold text-teal-400">
                           {isDe ? 'Ideales Vorgehen: ' : 'İdeal Uygulama: '}
                         </span>

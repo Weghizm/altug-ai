@@ -15,9 +15,10 @@ import DoctorArea from './components/DoctorArea';
 import KenntnispruefungHub from './components/KenntnispruefungHub';
 import { Loader2, Sparkles, BookOpen, AlertCircle, ArrowRight, ShieldCheck, CheckCircle2 } from 'lucide-react';
 import { translations } from './i18n';
-import { restoreDeviceKeys } from './aiSettings';
+import { restoreDeviceKeys, sharedAiPayload } from './aiSettings';
+import ErrorBoundary from './components/ErrorBoundary';
 import { deleteDeviceBook, saveDeviceBook, syncDeviceBooks, usesDeviceBooks } from './deviceBooks';
-import { apiFetch, getAuthToken, getAuthUser, setAuthUser, clearAuthSession, startGuestSession } from './api';
+import { apiFetch, errorDetail, getAuthToken, getAuthUser, setAuthUser, clearAuthSession, startGuestSession } from './api';
 import { loadLanguage, tx } from './i18nRuntime';
 
 export default function App({ initialLang = 'tr' }) {
@@ -285,13 +286,14 @@ export default function App({ initialLang = 'tr' }) {
           difficulty: difficulty,
           question_style: questionStyle,
           question_type: questionType,
-          language: lang
+          language: lang,
+          ...sharedAiPayload(currentUser, settings?.provider_keys)
         })
       });
 
       const data = await res.json();
       if (!res.ok) {
-        throw new Error(data.detail || 'Test üretimi sırasında bir hata oluştu.');
+        throw new Error(errorDetail(data, 'Test üretimi sırasında bir hata oluştu.'));
       }
 
       if (data.quiz) {
@@ -315,13 +317,14 @@ export default function App({ initialLang = 'tr' }) {
       });
 
       const data = await res.json();
-      if (data.result) {
-        setCurrentResult(data.result);
-        setActiveTab('result');
-        fetchResults();
-      }
+      if (!res.ok || !data.result) throw new Error(errorDetail(data, 'Değerlendirme yapılamadı.'));
+      setErrorMessage('');
+      setCurrentResult(data.result);
+      setActiveTab('result');
+      fetchResults();
     } catch (err) {
-      console.error('Sınav gönderilemedi:', err);
+      setErrorMessage(err instanceof TypeError ? 'Sunucuya ulaşılamadı. Sunucu uyanıyor olabilir.' : err.message);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   };
 
@@ -393,6 +396,7 @@ export default function App({ initialLang = 'tr' }) {
     );
   }
 
+  const hasAnyKey = Object.values(settings?.provider_keys || {}).some(Boolean);
   const activeDoc = documents.find((d) => d.id === selectedDocId);
 
   return (
@@ -402,7 +406,7 @@ export default function App({ initialLang = 'tr' }) {
       <Navbar
         activeTab={activeTab}
         setActiveTab={setActiveTab}
-        hasApiKey={settings?.has_api_key}
+        hasApiKey={hasAnyKey}
         onOpenSettings={() => setIsSettingsOpen(true)}
         lang={lang}
         setLang={changeLang}
@@ -411,7 +415,7 @@ export default function App({ initialLang = 'tr' }) {
       />
 
       {/* Ana İçerik */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-28 xl:pb-6">
         
         {/* Bilgilendirme ve Hata Bildirimleri */}
         {bookSync && (
@@ -444,7 +448,9 @@ export default function App({ initialLang = 'tr' }) {
 
         {/* 0. SEKME: RP STUTTGART ATA KENNTNISPRÜFUNG MERKEZİ */}
         {activeTab === 'admin' && currentUser?.role === 'admin' && <AdminPanel onLogout={handleLogout} />}
-        {activeTab === 'kp' && (
+        {/* Sekme değişince yarım kalan sınav kaybolmasın diye gizlenir, kaldırılmaz. */}
+        <div className={activeTab === 'kp' ? '' : 'hidden'}>
+          <ErrorBoundary>
           <KenntnispruefungHub
             lang={lang}
             documents={documents}
@@ -454,7 +460,9 @@ export default function App({ initialLang = 'tr' }) {
             onSettingsChanged={fetchSettings}
             onOpenLibrary={() => setActiveTab('documents')}
           />
-        )}
+          </ErrorBoundary>
+        </div>
+        <ErrorBoundary key={activeTab}>
 
 
         {/* 2. SEKME: SORU HAZIRLA (KLASİK & ÇOKTAN SEÇMELİ) */}
@@ -478,7 +486,7 @@ export default function App({ initialLang = 'tr' }) {
                 </p>
               </div>
 
-              {!settings?.has_api_key && (
+              {settings && !hasAnyKey && (
                 <button
                   onClick={() => setIsSettingsOpen(true)}
                   className="px-4 py-2.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-300 hover:bg-amber-500/20 text-xs font-semibold flex items-center space-x-2 shrink-0 transition-all"
@@ -587,6 +595,7 @@ export default function App({ initialLang = 'tr' }) {
             documents={documents}
             selectedDocId={selectedDocId}
             onSelectDoc={setSelectedDocId}
+            aiPayload={sharedAiPayload(currentUser, settings?.provider_keys)}
           />
         )}
 
@@ -653,8 +662,11 @@ export default function App({ initialLang = 'tr' }) {
           <QuizResult
             result={currentResult}
             onRetake={() => {
-              const q = quizzes.find((item) => item.id === currentResult.quiz_id) || currentQuiz;
-              if (q) {
+              const q = [...quizzes, currentQuiz].find((item) => item?.id === currentResult.quiz_id);
+              if (!q) {
+                setErrorMessage('Bu testin soruları artık kayıtlı değil. Yeni bir test oluşturun.');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              } else {
                 setCurrentQuiz(q);
                 setActiveTab('player');
               }
@@ -663,6 +675,7 @@ export default function App({ initialLang = 'tr' }) {
           />
         )}
 
+        </ErrorBoundary>
       </main>
 
       {/* Ayarlar Modalı */}

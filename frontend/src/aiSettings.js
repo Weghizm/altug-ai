@@ -111,6 +111,17 @@ const writePreference = (name, value) => {
   }
 };
 
+// Sınavlar dışındaki bölümler (soru üretme, sohbet) için seçili sağlayıcı; onun anahtarı yoksa anahtarı olan ilk sağlayıcı.
+export function sharedAiPayload(user, providerKeys) {
+  const device = readDeviceKeys(user);
+  const chosen = readPreference('altug_v2_provider');
+  const provider = [chosen, ...Object.keys(PROVIDERS)].find((p) => PROVIDERS[p] && (providerKeys?.[p] || device[p])) || 'gemini';
+  const model = readPreference('altug_v2_model');
+  // Gemini modeli genel ayarlardan gelir; onu sunucu ekler.
+  const useModel = provider !== 'gemini' && PROVIDERS[provider].models.some((m) => m.id === model);
+  return { provider, ...(useModel ? { model_name: model } : {}), ...(device[provider] ? { api_key: device[provider] } : {}) };
+}
+
 export function useAiSettings({ user, providerKeys, onSettingsChanged }) {
   const [provider, setProvider] = useState(() => {
     const saved = readPreference('altug_v2_provider');

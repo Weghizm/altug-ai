@@ -14,7 +14,8 @@ CHAT_URLS = {
     "openai": "https://api.openai.com/v1/chat/completions",
 }
 DEFAULT_MODELS = {
-    "gemini": ["gemini-3.5-flash-lite"],
+    # Kota model başına sayılır; biri dolunca sıradaki denenir.
+    "gemini": ["gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.8-flash"],
     "nvidia": ["meta/llama-3.3-70b-instruct"],
     "groq": ["llama-3.3-70b-versatile"],
     "openrouter": ["meta-llama/llama-3.3-70b-instruct:free"],
@@ -83,26 +84,27 @@ def _classify(status: int, body: str) -> str:
     return "network"
 
 
-def _gemini_request(prompt, images, temperature):
+def _gemini_request(prompt, images, temperature, plain=False):
     parts: List[Dict[str, Any]] = [{"text": prompt}]
     parts += [{"inline_data": {"mime_type": i["mime"], "data": i["data"]}} for i in images]
-    return {"contents": [{"parts": parts}],
-            "generationConfig": {"temperature": temperature, "responseMimeType": "application/json"}}
+    config = {"temperature": temperature}
+    if not plain:
+        config["responseMimeType"] = "application/json"
+    return {"contents": [{"parts": parts}], "generationConfig": config}
 
 
-def _chat_request(model, prompt, images, temperature):
+def _chat_request(model, prompt, images, temperature, max_tokens=8000, plain=False):
     content: Any = prompt
     if images:
         content = [{"type": "text", "text": prompt}] + [
             {"type": "image_url", "image_url": {"url": f"data:{i['mime']};base64,{i['data']}"}} for i in images]
     return {
         "model": model,
-        "messages": [
+        "messages": ([] if plain else [
             {"role": "system", "content": "Antworte ausschließlich mit gültigem JSON ohne Markdown."},
-            {"role": "user", "content": content},
-        ],
+        ]) + [{"role": "user", "content": content}],
         "temperature": temperature,
-        "max_tokens": 8000,
+        "max_tokens": max_tokens,
     }
 
 
@@ -142,6 +144,8 @@ async def call_ai_json(
     temperature: float = 0.2,
     timeout: float = 120.0,
     parse: Optional[Callable[[str], Dict[str, Any]]] = None,
+    max_tokens: int = 8000,
+    plain: bool = False,
 ) -> Dict[str, Any]:
     """Seçili sağlayıcıdan JSON alır. Model hata verirse yedek modele geçer; başarısızlıkta AiError yükseltir.
     parse verilirse yarım kalan yanıt da ona geçer; boş sözlük geçersiz yanıt sayılır."""
@@ -156,11 +160,11 @@ async def call_ai_json(
                 if active == "gemini":
                     url = GEMINI_URL.format(model=model)
                     headers = {"x-goog-api-key": api_key.strip()}
-                    payload = _gemini_request(prompt, pictures, temperature)
+                    payload = _gemini_request(prompt, pictures, temperature, plain)
                 else:
                     url = CHAT_URLS[active]
                     headers = {"Authorization": f"Bearer {api_key.strip()}"}
-                    payload = _chat_request(model, prompt, pictures, temperature)
+                    payload = _chat_request(model, prompt, pictures, temperature, max_tokens, plain)
                 try:
                     response = await client.post(url, headers=headers, json=payload)
                     if response.status_code == 200:
@@ -188,6 +192,14 @@ async def call_ai_json(
     # Yedek modelin hatası asıl nedeni (kota) gizlemesin.
     code = "quota" if "quota" in codes else codes[0]
     raise AiError("vision" if pictures and active != "gemini" and code == "model" else code)
+
+
+async def call_ai_text(prompt: str, api_key: str, model_name: str = "", provider: Optional[str] = None,
+                       images: Optional[List[Dict[str, str]]] = None) -> str:
+    """Düz metin yanıtı (sohbet). Yarıda kesilen yanıt da gösterilir."""
+    result = await call_ai_json(prompt, api_key, model_name, provider, images, temperature=0.4, max_tokens=3000, plain=True,
+                                parse=lambda raw: {"text": raw.strip()} if raw.strip() else {})
+    return result["text"]
 
 
 async def check_key(api_key: str, provider: str, model_name: str = "") -> str:

@@ -488,7 +488,7 @@ def get_chat_history(user_id: str, session_id: str = "default", limit: int = 50)
         SELECT id, session_id, doc_id, role, content, image_data, created_at
         FROM chat_messages
         WHERE user_id = ? AND session_id = ?
-        ORDER BY created_at ASC
+        ORDER BY created_at DESC, rowid DESC
         LIMIT ?
         """, (user_id, session_id, limit))
     except sqlite3.OperationalError:
@@ -496,12 +496,12 @@ def get_chat_history(user_id: str, session_id: str = "default", limit: int = 50)
         SELECT id, session_id, doc_id, role, content, created_at
         FROM chat_messages
         WHERE user_id = ? AND session_id = ?
-        ORDER BY created_at ASC
+        ORDER BY created_at DESC, rowid DESC
         LIMIT ?
         """, (user_id, session_id, limit))
         
     rows = cursor.fetchall()
-    history = [dict(r) for r in rows]
+    history = [dict(r) for r in reversed(rows)]  # son mesajlar, eskiden yeniye
     conn.close()
     return history
 

@@ -5,8 +5,10 @@ Sınav yalnızca dili ölçer; tıbbi bilgi puanlanmaz.
 """
 import json
 import random
+import re
 from typing import Any, Dict, List
 
+import ai_shapes as shapes
 from ai_client import AiError, call_ai_json
 
 PASS_PERCENT = 60
@@ -83,9 +85,7 @@ FEEDBACK_LANGUAGE = {"tr": "Türkisch (deutsche Fachbegriffe und Beispielsätze 
 
 
 def _strings(value: Any, limit: int = 8) -> List[str]:
-    if not isinstance(value, list):
-        return []
-    return [str(v).strip() for v in value if isinstance(v, (str, int, float)) and str(v).strip()][:limit]
+    return [t[:500] for t in shapes.texts(value)][:limit]
 
 
 def _dump(data: Any) -> str:
@@ -108,7 +108,9 @@ Antworte nur mit JSON:
 {{"title": "kurzer Titel", "situation": "2-4 Sätze: Rolle, Ort, Anlass", "facts": ["4-8 kurze Angaben, Format 'Name: ...'"],
 "tasks": ["..."], "partner": "Name und Rolle", "partner_notes": "3-5 Sätze", "opening": "erster kurzer Satz der Partnerin/des Partners"}}"""
     data = await call_ai_json(prompt, temperature=0.9, **ai)
-    scenario = {key: str(data.get(key) or "").strip() for key in ("title", "situation", "partner", "partner_notes", "opening")}
+    # Sınırlar app.FspScenario ile aynıdır; aşan senaryo konuşmada reddedilirdi.
+    limits = {"title": 300, "situation": 3000, "partner": 300, "partner_notes": 3000, "opening": 600}
+    scenario = {key: shapes.text(data.get(key))[:size] for key, size in limits.items()}
     scenario["facts"] = _strings(data.get("facts"), 10)
     scenario["tasks"] = _strings(data.get("tasks"), 6)
     if not (scenario["title"] and scenario["situation"] and scenario["tasks"]):
@@ -141,7 +143,7 @@ Bisheriges Gespräch:
 
 Antworte nur mit JSON: {{"reply": "..."}}"""
     data = await call_ai_json(prompt, temperature=0.6, **ai)
-    reply = str(data.get("reply") or "").strip()
+    reply = shapes.text(data.get("reply"))[:6000]
     if not reply:
         raise AiError("bad_output")
     return reply
@@ -189,22 +191,23 @@ def build_result(part: str, data: Dict[str, Any]) -> Dict[str, Any]:
     criteria = []
     for cid, name, maximum in PARTS[part]["criteria"]:
         item = given.get(cid) or {}
-        grade = str(item.get("grade") or "").strip().upper()
-        if len(grade) != 1 or grade not in GRADES:
+        match = re.match(r"([A-D])(?![A-Z])", str(item.get("grade") or "").strip().upper())
+        if not match:
             raise AiError("bad_output")
+        grade = match.group(1)
         criteria.append({"id": cid, "name": name, "grade": grade, "max": maximum,
-                         "points": SCALE[maximum][GRADES.index(grade)], "comment": str(item.get("comment") or "")})
+                         "points": SCALE[maximum][GRADES.index(grade)], "comment": shapes.text(item.get("comment"))})
     points, maximum = sum(c["points"] for c in criteria), sum(c["max"] for c in criteria)
     percent = round(100 * points / maximum)
     corrections, tasks = data.get("corrections"), data.get("tasks")
     return {
         "criteria": criteria, "points": points, "max": maximum, "percent": percent,
         "reached": points * 100 >= PASS_PERCENT * maximum,
-        "tasks": [{"task": str(t["task"]), "done": t.get("done") is True}
+        "tasks": [{"task": shapes.text(t["task"]), "done": t.get("done") is True}
                   for t in (tasks if isinstance(tasks, list) else []) if isinstance(t, dict) and t.get("task")][:6],
         "strengths": _strings(data.get("strengths")), "improvements": _strings(data.get("improvements")),
-        "corrections": [{k: str(c.get(k) or "") for k in ("original", "better", "why")}
+        "corrections": [{k: shapes.text(c.get(k)) for k in ("original", "better", "why")}
                         for c in (corrections if isinstance(corrections, list) else [])
                         if isinstance(c, dict) and c.get("original") and c.get("better")][:8],
-        "model_answer": str(data.get("model_answer") or ""),
+        "model_answer": shapes.text(data.get("model_answer")),
     }

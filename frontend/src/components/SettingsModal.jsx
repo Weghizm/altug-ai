@@ -79,7 +79,7 @@ export default function SettingsModal({ onClose, settings, onSaveSettings }) {
               {settings?.has_api_key ? (
                 <span className="text-emerald-400">✓ Sistemde kayıtlı bir API anahtarı mevcut.</span>
               ) : (
-                <span>* API anahtarı olmadan test soruları dahili zengin şablon motoruyla üretilir.</span>
+                <span>* API anahtarı olmadan soru üretilemez.</span>
               )}
             </p>
           </div>

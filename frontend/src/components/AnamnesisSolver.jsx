@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Camera, UploadCloud, X, Sparkles, Copy, Check, AlertCircle, Loader2, CheckCircle2, Activity, Lightbulb, Globe, Plus, Printer } from 'lucide-react';
 import { translations } from '../i18n';
 import { tx, txLines } from '../i18nRuntime';
-import { apiFetch } from '../api';
+import { apiFetch, errorDetail } from '../api';
 
 export default function AnamnesisSolver({ lang: siteLang = 'tr', selectedDocId, aiPayload = {}, ensureKey = () => true }) {
   // Rapor açıkken kendi dilini korur; böylece çeviri sitenin geri kalanını etkilemez.
@@ -95,7 +95,7 @@ export default function AnamnesisSolver({ lang: siteLang = 'tr', selectedDocId, 
 
       const data = await res.json();
       if (!res.ok) {
-        throw new Error(data.detail || 'Anamnez çözümlenirken hata oluştu.');
+        throw new Error(errorDetail(data, 'Anamnez çözümlenirken hata oluştu.'));
       }
 
       if (data.analysis) {
@@ -138,7 +138,7 @@ export default function AnamnesisSolver({ lang: siteLang = 'tr', selectedDocId, 
 
       const data = await res.json();
       if (!res.ok) {
-        throw new Error(data.detail || 'Çeviri yapılamadı.');
+        throw new Error(errorDetail(data, 'Çeviri yapılamadı.'));
       }
 
       if (data.analysis) {

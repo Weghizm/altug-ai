@@ -8,9 +8,6 @@ import json
 import re
 import uuid
 import random
-import asyncio
-import math
-import time
 import httpx
 from typing import Dict, Any, List, Optional
 
@@ -27,6 +24,7 @@ def build_exam_sources(*args, **kwargs):
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 from pdf_processor import get_relevant_kp_context
 from languages import language_note
+import ai_shapes as shapes
 from kp_curriculum import ALL_KOMPETENZBEREICHE, KB_SHORT_DE, ORAL_KOMPETENZBEREICHE, PRACTICAL_DOMAINS, PRACTICAL_PHASES
 
 
@@ -35,24 +33,47 @@ class EvaluationUnavailable(Exception):
 
 
 def _validated_grade(result: Dict[str, Any]) -> Dict[str, Any]:
-    try:
-        grade = float(result["overall_grade"])
-    except (KeyError, TypeError, ValueError):
-        raise EvaluationUnavailable("Değerlendirme geçerli bir not döndürmedi.") from None
-    if not math.isfinite(grade) or not 1 <= grade <= 6:
+    grade = shapes.number(result.get("overall_grade"), 1, 6)
+    if grade is None:
         raise EvaluationUnavailable("Değerlendirme geçerli bir not döndürmedi.")
-    result["overall_grade"] = round(grade, 1)
+    result["overall_grade"] = grade
     result["passed"] = result["overall_grade"] <= 4.0
     result["grade_label"] = ("sehr gut" if grade <= 1.5 else "gut" if grade <= 2.5
                              else "befriedigend" if grade <= 3.5 else "ausreichend" if grade <= 4 else "mangelhaft" if grade <= 5 else "ungenügend")
     return result
 
 
-# Düşünme payı da çıktı sınırına dahildir; dar sınır JSON'u yarıda keser.
-GEMINI_MAX_TOKENS = 16384
-CHAT_MAX_TOKENS = 6000
-CALL_TIMEOUT = 90.0
-TOTAL_TIMEOUT = 150.0
+def _clean_evaluation(result: Dict[str, Any], list_key: str, parts: List[Dict[str, Any]], id_key: str,
+                      group_key: str = "") -> Dict[str, Any]:
+    """Notu doğrular, alan biçimlerini düzeltir ve her değerlendirmeyi kendi sorusuna veya aşamasına bağlar."""
+    _validated_grade(result)
+    result["overall_feedback"] = shapes.text(result.get("overall_feedback"))
+    for key in ("strengths", "action_items", "safety_alerts"):
+        result[key] = shapes.texts(result.get(key))
+    known = {p[id_key] for p in parts}
+    rest = shapes.items(result.get(list_key))
+    matched = []
+    for part in parts:
+        found = next((e for e in rest if e.get(id_key) == part[id_key]), None)
+        if not found and group_key:
+            found = next((e for e in rest if e.get(id_key) not in known and e.get(group_key) == part.get(group_key)), None)
+        if not found:
+            continue
+        rest.remove(found)
+        matched.append({
+            id_key: part[id_key],
+            "grade": shapes.number(found.get("grade"), 1, 6),
+            "score_percent": shapes.number(found.get("score_percent"), 0, 100),
+            "feedback": shapes.text(found.get("feedback")),
+        })
+    result[list_key] = matched
+    summary = result.get("summary_evaluation")
+    result["summary_evaluation"] = {
+        "score_percent": shapes.number(summary.get("score_percent"), 0, 100),
+        "feedback": shapes.text(summary.get("feedback")),
+        "model_summary": shapes.text(summary.get("model_summary")),
+    } if isinstance(summary, dict) else None
+    return result
 
 
 def _extract_json(raw_text: str) -> Dict[str, Any]:
@@ -86,58 +107,6 @@ def _detect_provider(api_key: str, explicit_provider: Optional[str] = None) -> s
     return "gemini"
 
 
-async def _call_openai_compat_json(
-    prompt: str,
-    api_key: str,
-    base_url: str,
-    candidate_models: List[str],
-    temperature: float = 0.4,
-) -> Dict[str, Any]:
-    headers = {
-        "Content-Type": "application/json",
-        "Authorization": f"Bearer {api_key.strip()}",
-    }
-    errors: List[str] = []
-    deadline = time.monotonic() + TOTAL_TIMEOUT
-    async with httpx.AsyncClient(timeout=CALL_TIMEOUT) as client:
-        for model in candidate_models:
-            payload = {
-                "model": model,
-                "messages": [
-                    {
-                        "role": "system",
-                        "content": "Du antwortest AUSSCHLIESSLICH mit gültigem JSON ohne Markdown-Erklärungen.",
-                    },
-                    {"role": "user", "content": prompt},
-                ],
-                "temperature": temperature,
-                "max_tokens": CHAT_MAX_TOKENS,
-            }
-            for attempt in range(2):
-                if time.monotonic() > deadline:
-                    break
-                try:
-                    resp = await client.post(base_url, headers=headers, json=payload)
-                    if resp.status_code == 200:
-                        data = resp.json()
-                        choices = data.get("choices", [])
-                        if choices:
-                            raw = choices[0].get("message", {}).get("content", "")
-                            if raw and raw.strip():
-                                return _extract_json(raw)
-                    elif resp.status_code in (429, 503):
-                        errors.append(f"{model}: HTTP {resp.status_code}")
-                        await asyncio.sleep(1.2)
-                        continue
-                    else:
-                        errors.append(f"{model}: HTTP {resp.status_code} {resp.text[:140]}")
-                        break
-                except Exception as exc:
-                    errors.append(f"{model}: {type(exc).__name__} {str(exc)[:100]}")
-                    await asyncio.sleep(0.8)
-    raise RuntimeError("LLM API hatası: " + " | ".join(errors[-3:]))
-
-
 async def _discover_openai_models(base_url: str, api_key: str) -> List[str]:
     """Sağlayıcının /models endpoint'inden aktif ve yetkili sohbet modellerini otomatik keşfeder."""
     models_url = base_url.replace("/chat/completions", "/models")
@@ -167,89 +136,8 @@ async def _call_gemini_json(
     temperature: float = 0.4,
     provider: Optional[str] = None,
 ) -> Dict[str, Any]:
-    active_provider = _detect_provider(api_key, provider)
-    clean_model = (model_name or "").replace("models/", "").strip()
-
-    if active_provider == "nvidia":
-        discovered = await _discover_openai_models("https://integrate.api.nvidia.com/v1/chat/completions", api_key)
-        models = [m for m in [clean_model, *discovered, "meta/llama-3.3-70b-instruct", "meta/llama-3.1-70b-instruct"] if m and not m.startswith("gemini-")]
-        return await _call_openai_compat_json(
-            prompt, api_key, "https://integrate.api.nvidia.com/v1/chat/completions", list(dict.fromkeys(models))[:5], temperature
-        )
-    if active_provider == "groq":
-        discovered = await _discover_openai_models("https://api.groq.com/openai/v1/chat/completions", api_key)
-        if clean_model.startswith("gemini-") or clean_model == "qwen-qwq-32b":
-            clean_model = ""
-        models = [m for m in [clean_model, *discovered, "llama-3.3-70b-versatile", "llama-3.1-8b-instant"] if m]
-        return await _call_openai_compat_json(
-            prompt, api_key, "https://api.groq.com/openai/v1/chat/completions", list(dict.fromkeys(models))[:5], temperature
-        )
-    if active_provider == "openrouter":
-        models = [m for m in [clean_model, "meta-llama/llama-3.3-70b-instruct:free", "google/gemini-2.5-flash"] if m]
-        return await _call_openai_compat_json(
-            prompt, api_key, "https://openrouter.ai/api/v1/chat/completions", models, temperature
-        )
-    if active_provider == "openai":
-        models = [m for m in [clean_model, "gpt-4o-mini", "gpt-4.1-mini"] if m]
-        return await _call_openai_compat_json(
-            prompt, api_key, "https://api.openai.com/v1/chat/completions", models, temperature
-        )
-
-    clean_model = clean_model or "gemini-3.5-flash-lite"
-    if clean_model in ("gemini-3.8-pro", "gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.0-flash"):
-        clean_model = "gemini-3.5-flash-lite"
-    candidate_models: List[str] = []
-    for m in [clean_model, "gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.8-flash", "gemini-3-flash-preview"]:
-        if m and m not in candidate_models:
-            candidate_models.append(m)
-    candidate_models = candidate_models[:5]
-
-    payload = {
-        "contents": [{"parts": [{"text": prompt}]}],
-        "generationConfig": {
-            "temperature": temperature,
-            "maxOutputTokens": GEMINI_MAX_TOKENS,
-            "responseMimeType": "application/json",
-        },
-    }
-
-    headers = {
-        "Content-Type": "application/json",
-        "x-goog-api-key": api_key.strip(),
-    }
-
-    errors: List[str] = []
-    deadline = time.monotonic() + TOTAL_TIMEOUT
-    async with httpx.AsyncClient(timeout=CALL_TIMEOUT) as client:
-        for model in candidate_models:
-            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-            for attempt in range(2):
-                if time.monotonic() > deadline:
-                    break
-                try:
-                    resp = await client.post(url, headers=headers, json=payload)
-                    if resp.status_code == 200:
-                        data = resp.json()
-                        candidates = data.get("candidates", [])
-                        if candidates:
-                            parts = candidates[0].get("content", {}).get("parts", [])
-                            raw = "".join(p.get("text", "") for p in parts)
-                            if raw.strip():
-                                return _extract_json(raw)
-                    elif resp.status_code == 503 and attempt == 0:
-                        errors.append(f"{model}: HTTP 503")
-                        await asyncio.sleep(1.2)
-                        continue
-                    elif resp.status_code in (429, 503):
-                        errors.append(f"{model}: HTTP {resp.status_code}")
-                        break
-                    else:
-                        errors.append(f"{model}: HTTP {resp.status_code} {resp.text[:140]}")
-                        break
-                except Exception as exc:
-                    errors.append(f"{model}: {type(exc).__name__} {str(exc)[:100]}")
-                    break
-    raise RuntimeError("Gemini API hatası: " + " | ".join(errors[-3:]))
+    from ai_client import call_ai_json  # ai_client bu modülü içe aktarır
+    return await call_ai_json(prompt, api_key, model_name, provider, temperature=temperature, max_tokens=6000)
 
 
 def _load_pdf_context(
@@ -392,14 +280,26 @@ Antworte AUSSCHLIESSLICH als reines JSON:
         return await _call_gemini_json(prompt + "\n" + instruction, api_key=api_key, model_name=model_name,
                                        temperature=0.85, provider=provider)
 
+    from ai_client import AiError
     try:
         res, similar = await generate_varied(
             user_id, "oral", call, lambda r: (r.get("title", ""), r.get("patient_vignette", "")), topic=custom_topic)
         # Model listede olmayan alandan soru eklerse çıkar.
-        items = [q for q in res.get("questions") or [] if isinstance(q, dict)]
+        items = [q for q in shapes.items(res.get("questions")) if shapes.text(q.get("question"))]
         for q in items:
             q["kb_id"] = re.sub(r"\W", "", str(q.get("kb_id", ""))).upper()
-        res["questions"] = [q for q in items if q["kb_id"] in kb_ids] or items
+        items = [q for q in items if q["kb_id"] in kb_ids] or items
+        # Soru kimliğini sunucu verir; aynı kimlik iki soruya gelirse cevaplar karışır.
+        res["questions"] = [{
+            "id": f"q{i}", "kb_id": q["kb_id"], "kb_label": shapes.text(q.get("kb_label")) or q["kb_id"],
+            "question": shapes.text(q["question"]), "hints": shapes.texts(q.get("hints")),
+            "model_answer": shapes.text(q.get("model_answer")),
+        } for i, q in enumerate(items, 1)]
+        for key in ("title", "setting", "patient_vignette", "vitals_and_labs"):
+            res[key] = shapes.text(res.get(key))
+        res["prep_checklist"] = shapes.texts(res.get("prep_checklist"))
+        if not res["questions"] or not res["patient_vignette"]:
+            raise AiError("bad_output")
         # Kimliği model değil sunucu verir; model şablondaki "oral-..." değerini kopyalayabiliyor.
         res["case_id"] = f"oral-{uuid.uuid4().hex[:8]}"
         res["similar_to_previous"] = similar
@@ -408,6 +308,8 @@ Antworte AUSSCHLIESSLICH als reines JSON:
         res["is_mock"] = False
         res["provider"] = _detect_provider(api_key, provider)
         return res
+    except AiError:
+        raise
     except Exception as exc:
         raise HTTPException(status_code=502, detail="AI sağlayıcısı yanıt veremedi. Kota ve model ayarlarını kontrol edin.") from exc
 
@@ -463,6 +365,9 @@ Notenskala (Deutschland):
 - 4,1 - 5,0: mangelhaft (NICHT BESTANDEN)
 - 5,1 - 6,0: ungenügend (NICHT BESTANDEN)
 
+Bewerte jede Frage einzeln: genau ein Eintrag in "kb_evaluations" je Frage, "id" wie in den Prüflingsantworten.
+Leere Antworten sind ungenügend (6,0).
+
 Prüflingsantworten:
 {json.dumps(qa_pairs, ensure_ascii=False)}
 
@@ -481,6 +386,7 @@ Antworte AUSSCHLIESSLICH als reines JSON:
   }},
   "kb_evaluations": [
     {{
+      "id": "q1",
       "kb_id": "KB1",
       "grade": 2.0,
       "score_percent": 82,
@@ -492,10 +398,11 @@ Antworte AUSSCHLIESSLICH als reines JSON:
   "action_items": ["Konkrete Lernempfehlung 1", "Konkrete Lernempfehlung 2"]
 }}"""
 
+    from ai_client import AiError
     try:
         res = await _call_gemini_json(prompt, api_key=api_key, model_name=model_name, temperature=0.25, provider=provider)
-        return _validated_grade(res)
-    except EvaluationUnavailable:
+        return _clean_evaluation(res, "kb_evaluations", qa_pairs, "id", "kb_id")
+    except (EvaluationUnavailable, AiError):
         raise
     except Exception:
         raise EvaluationUnavailable("Sözlü değerlendirme başarısız oldu. Lütfen sağlayıcı ayarlarını kontrol edip tekrar deneyin.") from None
@@ -593,6 +500,8 @@ Antworte AUSSCHLIESSLICH als reines JSON:
         return await _call_gemini_json(prompt + "\n" + instruction, api_key=api_key, model_name=model_name,
                                        temperature=0.85, provider=provider)
 
+    from ai_client import AiError
+
     def extract(r):
         phases = [p for p in (r.get("phases") or []) if isinstance(p, dict)]
         return r.get("op_title", ""), " ".join(
@@ -601,6 +510,20 @@ Antworte AUSSCHLIESSLICH als reines JSON:
     try:
         res, similar = await generate_varied(user_id, "practical", call, extract, topic=custom_topic,
                                              urgency=urgency, domain_id=domain["id"])
+        # Aşama sırası sabittir; kimliği modelden almak iki aşamanın cevabını karıştırabilir.
+        phases = [p for p in shapes.items(res.get("phases")) if shapes.text(p.get("situation_prompt"))]
+        res["phases"] = [{
+            "phase_id": phase_id, "title": shapes.text(p.get("title")) or phase_id.capitalize(),
+            "situation_prompt": shapes.text(p["situation_prompt"]),
+            "critical_checkpoints": shapes.texts(p.get("critical_checkpoints")),
+            "model_action": shapes.text(p.get("model_action")),
+        } for phase_id, p in zip(("vorbereitung", "einleitung", "aufrechterhaltung", "ausleitung"), phases)]
+        if len(res["phases"]) < 4:
+            raise AiError("bad_output")
+        for key in ("op_title", "patient_summary", "vitals_baseline"):
+            res[key] = shapes.text(res.get(key))
+        res["domain_title"] = shapes.text(res.get("domain_title")) or domain["title_de"]
+        res["urgency"] = "emergency" if urgency == "emergency" else "elective"
         res["scenario_id"] = f"prac-{uuid.uuid4().hex[:8]}"
         res["similar_to_previous"] = similar
         res["domain_id"] = domain["id"]
@@ -609,6 +532,8 @@ Antworte AUSSCHLIESSLICH als reines JSON:
         res["is_mock"] = False
         res["provider"] = _detect_provider(api_key, provider)
         return res
+    except AiError:
+        raise
     except Exception as exc:
         raise HTTPException(status_code=502, detail="AI sağlayıcısı yanıt veremedi. Kota ve model ayarlarını kontrol edin.") from exc
 
@@ -649,6 +574,8 @@ Bewerte das praktische Vorgehen für die Situation "{scenario_data.get('op_title
 
 WICHTIG: Patientensicherheit geht vor! Wenn sicherheitskritische Fehler vorliegen (z.B. fehlender Gerätecheck, Allergie übersehen, falsches Medikament/Dosis, fehlende Hygiene oder falsche Notfallreaktion), muss dies als Sicherheitswarnung vermerkt werden und die Note beeinflusst werden (Bestehensgrenze = 4,0 "ausreichend").
 
+Bewerte jede der Phasen einzeln, "phase_id" wie unten. Leere Eingaben sind ungenügend (6,0).
+
 Eingaben des Prüflings:
 {json.dumps(submissions, ensure_ascii=False)}
 
@@ -674,10 +601,11 @@ Antworte AUSSCHLIESSLICH als reines JSON:
   "action_items": ["Verbesserungspunkt 1"]
 }}"""
 
+    from ai_client import AiError
     try:
         res = await _call_gemini_json(prompt, api_key=api_key, model_name=model_name, temperature=0.25, provider=provider)
-        return _validated_grade(res)
-    except EvaluationUnavailable:
+        return _clean_evaluation(res, "phase_evaluations", submissions, "phase_id")
+    except (EvaluationUnavailable, AiError):
         raise
     except Exception:
         raise EvaluationUnavailable("Pratik değerlendirme başarısız oldu. Lütfen sağlayıcı ayarlarını kontrol edip tekrar deneyin.") from None

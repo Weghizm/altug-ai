@@ -21,7 +21,6 @@ import db
 import claim_legacy
 import admin_store
 import kp_simulator as kp
-from quiz_generator import generate_mock_quiz
 
 
 class EvaluationTests(unittest.IsolatedAsyncioTestCase):
@@ -61,11 +60,6 @@ class ApiTests(unittest.TestCase):
         admin_store.update_user("test", self.user_id, status="approved")
         login = self.client.post("/api/auth/login", json={"username": username, "password": "test-password-123"})
         self.client.headers["Authorization"] = "Bearer " + login.json()["token"]
-
-    def test_mock_questions_have_unique_ids(self):
-        for kind in ["classic", "mcq"]:
-            quiz = generate_mock_quiz("Test", 4, "Orta", kind, "tr")
-            self.assertEqual([q["id"] for q in quiz["questions"]], [1, 2, 3, 4])
 
     def test_classic_submission_and_pdf(self):
         quiz = app.save_quiz("classic-test", "Test & review", None, [], "Orta", 1,
@@ -110,13 +104,20 @@ class ApiTests(unittest.TestCase):
         uploaded = self.client.post("/api/upload-pdf", files={"file": ("source.pdf", pdf, "application/pdf")})
         self.assertEqual(uploaded.status_code, 200, uploaded.text)
         doc_id = uploaded.json()["document"]["id"]
+        body = {"doc_id": doc_id, "topic_ids": [], "custom_topic_name": "Synthetic"}
         with patch.object(app, "get_effective_api_key", return_value=""):
+            # Anahtarsız istekte uydurma soru dönmez.
+            self.assertEqual(self.client.post("/api/generate-quiz", json=body).status_code, 503)
+        good = {"question": "Q?", "options": ["A) a", "B) b"], "correct_answer_index": "1", "model_answer": "M"}
+        ai = AsyncMock(return_value={"questions": [good, {"question": "bozuk"}, good, {**good, "correct_answer_index": 7, "model_answer": ""}]})
+        with patch.object(app, "get_effective_api_key", return_value="test-key-1234"), patch.object(app, "call_ai_json", ai):
             for kind in ("mcq", "classic"):
                 generated = self.client.post("/api/generate-quiz", json={
                     "doc_id": doc_id, "topic_ids": [], "custom_topic_name": "Synthetic",
                     "question_count": 3, "question_type": kind})
                 self.assertEqual(generated.status_code, 200, generated.text)
                 quiz = generated.json()["quiz"]
+                self.assertEqual([q["id"] for q in quiz["questions"]], [1, 2])
                 answers = [{"question_id": q["id"], "selected_option": q.get("correct_answer_index"),
                             "text_answer": "Synthetic answer", "self_assessed_correct": True}
                            for q in quiz["questions"]]

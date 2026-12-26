@@ -1,9 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Send, Bot, User, Trash2, Sparkles, Copy, Check, BookOpen, Layers, Zap, FileText, AlertCircle, Loader2, Image as ImageIcon, X, Camera, Eye, Plus, Images } from 'lucide-react';
-import { apiFetch } from '../api';
+import { apiFetch, errorDetail } from '../api';
 import { tx } from '../i18nRuntime';
 
-export default function AiChat({ lang = 'tr', documents, selectedDocId, onSelectDoc }) {
+export default function AiChat({ lang = 'tr', documents, selectedDocId, onSelectDoc, aiPayload }) {
   const [messages, setMessages] = useState([]);
   const [inputMessage, setInputMessage] = useState('');
   const [selectedImages, setSelectedImages] = useState([]); // [{ id, base64, mimeType, name }]
@@ -110,19 +110,23 @@ export default function AiChat({ lang = 'tr', documents, selectedDocId, onSelect
           images: currentImages.map((img) => ({
             base64: img.base64,
             mime_type: img.mimeType
-          }))
+          })),
+          ...aiPayload
         })
       });
 
       const data = await res.json();
       if (!res.ok) {
-        throw new Error(data.detail || 'Yanıt alınamadı.');
+        throw new Error(errorDetail(data, 'Yanıt alınamadı.'));
       }
 
       if (data.message) {
         setMessages((prev) => [...prev, data.message]);
       }
     } catch (err) {
+      // Yazılan soru kaybolmasın.
+      setInputMessage((now) => now || textToSend);
+      setSelectedImages((now) => (now.length ? now : currentImages));
       setMessages((prev) => [
         ...prev,
         {
@@ -226,7 +230,7 @@ export default function AiChat({ lang = 'tr', documents, selectedDocId, onSelect
   };
 
   return (
-    <div className="max-w-5xl mx-auto flex flex-col h-[calc(100vh-140px)] bg-slate-900/70 border border-slate-800 rounded-3xl overflow-hidden shadow-2xl">
+    <div className="max-w-5xl mx-auto flex flex-col h-[calc(100dvh-190px)] xl:h-[calc(100vh-140px)] bg-slate-900/70 border border-slate-800 rounded-3xl overflow-hidden shadow-2xl">
       
       {/* Üst Bar / Belge Seçici ve Kontroller */}
       <div className="bg-slate-900/90 border-b border-slate-800 p-4 flex flex-wrap items-center justify-between gap-3 shrink-0">

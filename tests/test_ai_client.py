@@ -135,7 +135,7 @@ class EndpointTests(unittest.TestCase):
         self.save()
         for path, name, body in (
             ("/api/solve-anamnesis", "solve_anamnesis_case", {"anamnesis_text": "x"}),
-            ("/api/translate-analysis", "translate_anamnesis_analysis", {"analysis": {}, "target_language": "de"}),
+            ("/api/translate-analysis", "translate_analysis", {"analysis": {}, "target_language": "de"}),
             ("/api/generate-case-exam", "generate_12_question_case", {"source_type": "web"}),
             ("/api/translate-case", "translate_case_exam", {"case_data": {}}),
             ("/api/evaluate-case-exam", "evaluate_user_case_answers", {"case_data": {}, "user_answers": {}}),

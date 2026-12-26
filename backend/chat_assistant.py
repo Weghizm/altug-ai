@@ -1,8 +1,6 @@
-import os
-import re
-import json
-import httpx
-from typing import List, Dict, Any, Optional
+from typing import List, Dict, Optional
+from ai_client import call_ai_text
+from languages import language_note
 from db import get_documents, get_document_by_id, get_quiz_results
 from pdf_processor import get_topic_content
 
@@ -61,158 +59,20 @@ def prepare_chat_context(doc_id: Optional[str] = None, user_message: str = "", u
 
     return "\n\n".join(context_parts)
 
-async def call_gemini_chat(
+async def answer_chat(
     messages: List[Dict[str, str]],
     context_text: str,
+    language: str,
     api_key: str,
-    model_name: str = "gemini-3.6-flash",
-    image_base64: Optional[str] = None,
-    image_mime_type: Optional[str] = "image/jpeg",
-    images: Optional[List[Dict[str, str]]] = None
+    model_name: str = "",
+    provider: Optional[str] = None,
+    images: Optional[List[Dict[str, str]]] = None,
 ) -> str:
-    """
-    Gemini 3.6 Flash ile çok turlu ve çoklu görsel destekli (multimodal) sohbet yanıtı üretir.
-    """
-    clean_model = (model_name or "gemini-3.6-flash").replace("models/", "").strip()
-
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{clean_model}:generateContent"
-    headers = {"Content-Type": "application/json", "x-goog-api-key": api_key}
-    
-    # Gemini mesaj formatına dönüştür
-    contents = []
-    
-    first_user_injected = False
-    for idx, msg in enumerate(messages):
-        role = "user" if msg["role"] == "user" else "model"
-        text = msg["content"]
-        is_last_message = (idx == len(messages) - 1)
-        
-        if role == "user" and not first_user_injected:
-            text = f"{SYSTEM_INSTRUCTION}\n\n[DOKÜMAN & PROJE BAĞLAMI]:\n\"\"\"\n{context_text}\n\"\"\"\n\nKullanıcı Mesajı: {text}"
-            first_user_injected = True
-            
-        parts = [{"text": text}]
-        
-        # Son mesajda çoklu veya tekil görsel varsa inline_data olarak ekle
-        if is_last_message and role == "user":
-            if images and isinstance(images, list):
-                for img in images:
-                    b64 = img.get("base64") or img.get("data")
-                    if b64:
-                        raw_b64 = b64.split(",", 1)[1] if "," in b64 else b64
-                        m_type = img.get("mime_type") or img.get("mimeType") or "image/jpeg"
-                        parts.append({
-                            "inline_data": {
-                                "mime_type": m_type,
-                                "data": raw_b64
-                            }
-                        })
-            elif image_base64:
-                raw_b64 = image_base64.split(",", 1)[1] if "," in image_base64 else image_base64
-                parts.append({
-                    "inline_data": {
-                        "mime_type": image_mime_type or "image/jpeg",
-                        "data": raw_b64
-                    }
-                })
-            
-        contents.append({
-            "role": role,
-            "parts": parts
-        })
-        
-    if not contents:
-        parts = [{"text": f"{SYSTEM_INSTRUCTION}\n\nMerhaba Sınav Asistanı, bana nasıl yardımcı olabilirsin?"}]
-        if image_base64:
-            raw_b64 = image_base64.split(",", 1)[1] if "," in image_base64 else image_base64
-            parts.append({
-                "inline_data": {
-                    "mime_type": image_mime_type or "image/jpeg",
-                    "data": raw_b64
-                }
-            })
-        contents.append({
-            "role": "user",
-            "parts": parts
-        })
-
-    clean_model = "gemini-3.5-flash-lite"
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{clean_model}:generateContent"
-    payload = {
-        "contents": contents,
-        "generationConfig": {
-            "temperature": 0.4,
-            "maxOutputTokens": 3000
-        }
-    }
-    
-    async with httpx.AsyncClient(timeout=120.0) as client:
-        response = await client.post(url, headers=headers, json=payload)
-        if response.status_code != 200:
-            error_msg = response.text
-            try:
-                err_json = response.json()
-                if "error" in err_json and "message" in err_json["error"]:
-                    error_msg = err_json["error"]["message"]
-            except Exception:
-                pass
-            raise RuntimeError(f"Gemini Chat Hatası ({response.status_code}): {error_msg}")
-            
-        data = response.json()
-        candidates = data.get("candidates", [])
-        if not candidates:
-            raise RuntimeError("Yapay zekadan yanıt alınamadı.")
-            
-        parts = candidates[0].get("content", {}).get("parts", [])
-        if not parts:
-            raise RuntimeError("Boş yanıt döndü.")
-            
-        return parts[0].get("text", "").strip()
-
-def generate_mock_chat_response(user_message: str, doc_id: Optional[str] = None) -> str:
-    """
-    API anahtarı henüz girilmemişse veya çevrimdışı test için zengin mock yanıt üretir.
-    """
-    msg_lower = user_message.lower()
-    
-    if "özet" in msg_lower:
-        return """### 📄 PDF Kapsamlı Konu Özeti
-
-**1. Temel Klinik Kavramlar:**
-- **Akut Koroner Sendromlar (AKS):** STEMI, NSTEMI ve Kararsız Anjina klinik spektrumudur. İlk 10 dakikada EKG değerlendirmesi zorunludur.
-- **Toplumda Gelişen Pnömoni:** CURB-65 skoru (Konfüzyon, Üre, Solunum, Tansiyon, Yaş >=65) yatış kararını belirler.
-
-**2. Tanı ve Tedavi Algoritmaları:**
-| Durum | İlk Basamak Tetkik | Altın Standart Tedavi |
-|---|---|---|
-| **STEMI** | 12 Derivasyonlu EKG | Primer PKG (<120 dk) / Fibrinolitik |
-| **Pnömoni (CURB >= 2)** | Akciğer Grafisi, Balgam | İntravenöz Antibiyotik |
-| **Tip 2 Diyabet** | Açlık Glukozu, HbA1c | Metformin + Yaşam Tarzı |
-
-💡 **Kilit Klinik İpucu:** Kritik acil hastalarında ilk basamak daima ABC (Havayolu, Solunum, Dolaşım) stabilizasyonudur!
-"""
-    elif "flashcard" in msg_lower or "kart" in msg_lower:
-        return """### 🗂️ Hızlı Tekrar ve Hafıza Kartları (Flashcards)
-
-**Kart 1: STEMI'de Zamanlama**
-- **Soru:** STEMI hastasında kapı-balon (Primer PKG) hedef süresi ne kadardır?
-- **Cevap:** İdeal olarak ilk 90-120 dakika. PKG yapılamıyorsa ilk 30 dakikada fibrinolitik uygulanmalıdır.
-
-**Kart 2: CURB-65 Skoru Harfleri**
-- **C:** Confusion (Konfüzyon)
-- **U:** Urea / BUN (>19 mg/dL)
-- **R:** Respiratory Rate (>=30/dk)
-- **B:** Blood Pressure (Sistolik <90 veya Diyastolik <=60)
-- **65:** Yaş >= 65
-
-💡 **Mnemonik:** *CURB* kriterlerini unutmamak için hastanın **C**anlılığı, **U**resi, **R**espirasyonu ve **B**asıncı olarak kodlayabilirsiniz.
-"""
-    else:
-        return f"""Merhaba! Ben **Sınav Asistanı** ders ve klinik çalışma asistanınızım. 
-
-Yüklediğiniz PDF belgelerini inceledim. Sorduğunuz *"{user_message}"* konusu hakkında size şunları sunabilirim:
-- 📖 **Konu Özeti ve Şemalar:** İstediğiniz bölümü derinlemesine özetleyebilirim.
-- ❓ **Soru-Cevap:** Anlamadığınız mekanizmaları ve ilaç etkilerini açıklayabilirim.
-- 🩺 **Klinik Vaka Senaryoları:** Sizi test etmek için klinik vaka hazırlayabilirim.
-
-Hangi konuyla devam etmek istersiniz?"""
+    """Son mesaja yanıt üretir; önceki mesajlar konuşma geçmişi olarak eklenir."""
+    talk = "\n\n".join(f"{'KULLANICI' if m['role'] == 'user' else 'ASİSTAN'}: {m['content']}" for m in messages[:-1])
+    prompt = SYSTEM_INSTRUCTION + f"\n\n[DOKÜMAN & PROJE BAĞLAMI]:\n\"\"\"\n{context_text}\n\"\"\"\n"
+    if talk:
+        prompt += f"\n[ÖNCEKİ KONUŞMA]:\n{talk}\n"
+    prompt += f"\n[YANITLANACAK MESAJ]:\n{messages[-1]['content']}\n"
+    prompt += "\nAntworte vollständig auf Deutsch.\n" if language == "de" else language_note(language, "Die gesamte Antwort")
+    return await call_ai_text(prompt, api_key, model_name, provider, images)

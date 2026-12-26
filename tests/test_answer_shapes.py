@@ -1,0 +1,76 @@
+"""Modelin beklenmedik biçimdeki yanıtları ve sohbet geçmişi."""
+import sys
+import tempfile
+import os
+import unittest
+import uuid
+from pathlib import Path
+from unittest.mock import AsyncMock, patch
+
+os.environ.setdefault("ALTUG_DATA_DIR", tempfile.mkdtemp())
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
+import ai_shapes as shapes
+import anamnesis_solver
+import db
+import fsp_trainer
+import kp_simulator as kp
+from ai_client import AiError
+
+KEY = "test-key-123"
+
+
+class ShapeTests(unittest.IsolatedAsyncioTestCase):
+    def test_values(self):
+        self.assertEqual(shapes.text({"RR": "120/80", "HF": 72}), "RR: 120/80, HF: 72")
+        self.assertEqual(shapes.texts("a\n\nb"), ["a", "b"])
+        self.assertEqual(shapes.number("2,3", 1, 6), 2.3)
+        self.assertIsNone(shapes.number("NaN", 1, 6))
+        self.assertIsNone(shapes.number(7, 1, 6))
+
+    async def test_questions_get_unique_ids(self):
+        question = {"id": "q1", "kb_id": "KB1", "question": "F?", "hints": "x"}
+        ai = AsyncMock(return_value={"title": "T", "patient_vignette": ["a", "b"], "vitals_and_labs": {"HF": 70},
+                                     "questions": [question, dict(question)]})
+        with patch.object(kp, "_call_gemini_json", ai):
+            case = await kp.generate_oral_case(api_key=KEY, user_id=uuid.uuid4().hex)
+        self.assertEqual([q["id"] for q in case["questions"]], ["q1", "q2"])
+        self.assertEqual((case["vitals_and_labs"], case["questions"][0]["hints"]), ("HF: 70", ["x"]))
+
+    async def test_each_question_keeps_its_own_grade(self):
+        questions = [{"id": f"q{i}", "kb_id": "KB1", "question": "F?"} for i in (1, 2, 3)]
+        ai = AsyncMock(return_value={"overall_grade": "2,0", "kb_evaluations": [
+            {"id": "q2", "kb_id": "KB1", "grade": 5}, {"kb_id": "KB1", "grade": "1,5"}]})
+        with patch.object(kp, "_call_gemini_json", ai):
+            result = await kp.evaluate_oral_exam({"questions": questions}, {"q1": "a"}, api_key=KEY)
+        self.assertEqual({e["id"]: e["grade"] for e in result["kb_evaluations"]}, {"q1": 1.5, "q2": 5.0})
+
+    async def test_provider_reason_is_kept(self):
+        with patch.object(kp, "_call_gemini_json", AsyncMock(side_effect=AiError("invalid_key"))):
+            with self.assertRaises(AiError):
+                await kp.generate_oral_case(api_key=KEY)
+            with self.assertRaises(AiError):
+                await kp.evaluate_practical_exam({"phases": [{"phase_id": "p"}]}, {}, api_key=KEY)
+
+    def test_fsp_grades(self):
+        ids = [c[0] for c in fsp_trainer.PARTS["t1"]["criteria"]]
+        result = fsp_trainer.build_result("t1", {"criteria": [{"id": i, "grade": "B+"} for i in ids]})
+        self.assertEqual({c["grade"] for c in result["criteria"]}, {"B"})
+        with self.assertRaises(AiError):
+            fsp_trainer.build_result("t1", {"criteria": [{"id": i, "grade": "Befriedigend"} for i in ids]})
+
+    def test_anamnesis(self):
+        result = anamnesis_solver.clean_analysis({"suspected_diagnosis": "STEMI", "differential_diagnoses": ["LAE"]})
+        self.assertEqual(result["suspected_diagnosis"]["diagnosis"], "STEMI")
+        self.assertEqual(result["differential_diagnoses"][0]["diagnosis"], "LAE")
+        with self.assertRaises(AiError):
+            anamnesis_solver.clean_analysis({})
+
+    def test_chat_history_returns_the_latest_messages(self):
+        user = uuid.uuid4().hex
+        for i in range(12):
+            db.save_chat_message(session_id="default", role="user", content=str(i), user_id=user)
+        self.assertEqual([m["content"] for m in db.get_chat_history(user, limit=8)], [str(i) for i in range(4, 12)])
+
+
+if __name__ == "__main__":
+    unittest.main()

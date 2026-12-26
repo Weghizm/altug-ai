@@ -1,7 +1,8 @@
 // İngilizce, Farsça ve Arapça: arayüzdeki Türkçe metinler anahtar olarak kullanılır, çeviri ekrana
 // basılırken yapılır (bkz. i18n-jsx). Sözlük yalnızca dil seçilince indirilir;
-// Türkçe ve Almancada hiçbir ek işlem yapılmaz. Çevirisi olmayan metin Türkçe kalır.
+// Türkçede hiçbir ek işlem yapılmaz. Almanca sözlük yalnızca kodda Almancası olmayan metinleri içerir.
 const LOADERS = {
+  de: () => import('./locales/de.js'),
   en: () => import('./locales/en.js'),
   fa: () => import('./locales/fa.js'),
   ar: () => import('./locales/ar.js'),

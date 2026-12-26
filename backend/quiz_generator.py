@@ -1,8 +1,6 @@
-import os
-import json
-import re
-import httpx
-from typing import List, Dict, Any, Optional
+from typing import List, Dict, Any
+
+import ai_shapes as shapes
 
 
 def generate_quiz_prompt(
@@ -163,127 +161,24 @@ Yanıtını SADECE aşağıdaki saf JSON şemasına göre ver:
 }}
 """
 
-async def call_gemini_api(prompt: str, api_key: str, model_name: str = "gemini-3.6-flash") -> Dict[str, Any]:
-    """
-    Google Gemini REST API üzerinden çağrı yapar.
-    """
-    clean_model = (model_name or "").removeprefix("models/").strip()
-    if not re.fullmatch(r"[a-zA-Z0-9._-]+", clean_model):
-        raise ValueError("Geçersiz Gemini model adı.")
-    if api_key.startswith(("gsk_", "nvapi-", "sk-")):
-        raise ValueError("Bu işlem bir Gemini API anahtarı gerektirir.")
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{clean_model}:generateContent"
-    headers = {"Content-Type": "application/json", "x-goog-api-key": api_key}
-    payload = {
-        "contents": [{"parts": [{"text": prompt}]}],
-        "generationConfig": {
-            "temperature": 0.3,
-            "responseMimeType": "application/json"
-        }
-    }
-    
-    async with httpx.AsyncClient(timeout=120.0) as client:
-        response = await client.post(url, headers=headers, json=payload)
-        if response.status_code != 200:
-            raise RuntimeError(f"Gemini API isteği başarısız oldu (HTTP {response.status_code}).")
-            
-        data = response.json()
-        candidates = data.get("candidates", [])
-        if not candidates:
-            raise RuntimeError("Gemini modelinden geçerli bir yanıt adayı dönmedi.")
-            
-        parts = candidates[0].get("content", {}).get("parts", [])
-        if not parts:
-            raise RuntimeError("Model boş bir yanıt içeriği üretti.")
-            
-        raw_text = parts[0].get("text", "").strip()
-        clean_text = re.sub(r'^```(json)?', '', raw_text, flags=re.MULTILINE)
-        clean_text = re.sub(r'```$', '', clean_text, flags=re.MULTILINE).strip()
-        
-        try:
-            return json.loads(clean_text)
-        except Exception:
-            s = clean_text.find('{')
-            e = clean_text.rfind('}')
-            if s != -1 and e != -1:
-                return json.loads(clean_text[s:e+1])
-            raise
-
-def generate_mock_quiz(
-    topic_title: str,
-    question_count: int = 5,
-    difficulty: str = "Orta",
-    question_type: str = "mcq",
-    language: str = "tr"
-) -> Dict[str, Any]:
-    """
-    API anahtarı olmadan veya çevrimdışı kullanım için örnek soru veri havuzu.
-    """
-    is_de = language.lower() == "de"
-    
-    if question_type == "classic":
-        if is_de:
-            sample_classic = [
-                {
-                    "id": 1,
-                    "question": f"Fallanalyse zum Thema '{topic_title}': Ein 58-jähriger Patient stellt sich mit plötzlich aufgetretenen thorakalen Schmerzen und Ruhedyspnoe in der Notaufnahme vor. Beschreiben Sie die erforderliche klinische Erstdiagnostik, die wahrscheinlichste Verdachtsdiagnose sowie die Akuttherapiemaßnahmen.",
-                    "model_answer": "1. Sofortiges 12-Kanal-EKG (<10 min) + kontinuierliches Monitoring.\n2. Verdachtsdiagnose: Akutes Koronarsyndrom (STEMI/NSTEMI).\n3. Akuttherapie: MONA-Schema (Morphin, O2 bei Bedarf, Nitrat, ASS 150-300 mg i.v. + Heparin).\n4. Bei STEMI: Sofortige Koronarangiographie (PCI).",
-                    "grading_rubric": [
-                        "12-Kanal-EKG innerhalb von 10 Minuten gefordert (25%)",
-                        "Korrekte Verdachtsdiagnose und DD formuliert (25%)",
-                        "Akuttherapie mit DAPT und Antikoagulation genannt (30%)",
-                        "Indikation zur Notfall-Herzkatheteruntersuchung erkannt (20%)"
-                    ],
-                    "explanation": "Bei akutem Thoraxschmerz steht die zeitnahe Differenzierung zwischen STEMI, Lungenembolie und Aortendissektion an oberster Stelle.",
-                    "key_point": "Zeit ist Myokard: Keine Reperfusionsverzögerung durch zeitraubende Laborwert-Wartezeiten bei eindeutigem EKG."
-                }
-            ]
+def clean_questions(raw: Any, question_type: str) -> List[Dict[str, Any]]:
+    """Geçerli soruları döner. Tek bir bozuk soru bütün testi düşürmez."""
+    result = []
+    for q in shapes.items(raw):
+        item = {"id": len(result) + 1, "question": shapes.text(q.get("question")),
+                "explanation": shapes.text(q.get("explanation")), "key_point": shapes.text(q.get("key_point"))}
+        if not item["question"]:
+            continue
+        if question_type == "classic":
+            item["model_answer"] = shapes.text(q.get("model_answer"))
+            item["grading_rubric"] = shapes.texts(q.get("grading_rubric"))
+            if not item["model_answer"]:
+                continue
         else:
-            sample_classic = [
-                {
-                    "id": 1,
-                    "question": f"'{topic_title}' konusu kapsamında: 58 yaşında erkek hasta acil servise ani başlayan şiddetli göğüs ağrısı, soğuk terleme ve nefes darlığı ile getiriliyor. Bu hastada ilk 10 dakikada yapılması gereken tanısal yaklaşımı, en olası Ön Tanıyı ve ilk basamak acil medikal tedavi adımlarını gerekçeleriyle açıklayınız.",
-                    "model_answer": "1. Tanısal Yaklaşım: İlk 10 dakikada 12 derivasyonlu EKG çekimi, vital bulgu takibi ve damar yolu açılması.\n2. Ön Tanı: Akut Koroner Sendrom (STEMI / NSTEMI).\n3. Acil Tedavi: Monitörizasyon, oksijen (SpO2 < %90 ise), Aspirin 300 mg çiğnetme + P2Y12 inhibitörü (Tikagrelor 180 mg), Unfraksiyone Heparin ve acil PKG için anjiyo laboratuvarı aktivasyonu.",
-                    "grading_rubric": [
-                        "İlk 10 dakikada EKG çekiminin ve ABC stabilizasyonunun belirtilmesi (%30)",
-                        "Akut Koroner Sendrom ön tanısının gerekçelendirilmesi (%30)",
-                        "İkili antiagregan ve acil reperfüzyon (PKG) protokolünün doğru yazılması (%40)"
-                    ],
-                    "explanation": "Akut göğüs ağrısında zaman miyokard dokusudur. STEMI tespit edildiğinde biyobelirteç beklenmeden reperfüzyon kararı verilmelidir.",
-                    "key_point": "Kritik hastada ilk adım daima ABC stabilizasyonu, 12 derivasyonlu EKG ve acil reperfüzyon hazırlığıdır."
-                }
-            ]
-        selected = [{**sample_classic[i % len(sample_classic)], "id": i + 1} for i in range(question_count)]
-        return {
-            "topic": topic_title,
-            "difficulty": difficulty,
-            "question_type": "classic",
-            "questions": selected,
-            "is_mock": True
-        }
-
-    # MCQ Mock
-    sample_pool = [
-        {
-            "id": 1,
-            "question": f"'{topic_title}' konusu değerlendirildiğinde; 45 yaşında erkek hasta acil servise ani başlayan göğüs ağrısı ve nefes darlığı ile başvuruyor. İlk ve en öncelikli yapılması gereken yaklaşım aşağıdakilerden hangisidir?",
-            "options": [
-                "A) ABC stabilitesini sağlamak, monitörizasyon ve ilk 10 dakikada 12 derivasyonlu EKG çekmek",
-                "B) İleri tetkik için hastayı derhal kontrastsız toraks BT'ye göndermek",
-                "C) Tanı kesinleşene kadar medikal tedavi uygulamamak",
-                "D) Yalnızca oral analjezik verip taburcu etmek",
-                "E) Sadece akciğer grafisi çekip beklemek"
-            ],
-            "correct_answer_index": 0,
-            "explanation": "Doğru Seçenek: A. Acil yaklaşımda ilk adım daima ABC değerlendirmesi, hızlı monitörizasyon ve EKG'dir.",
-            "key_point": "Kritik hastada ilk adım daima ABC stabilizasyonu ve EKG'dir."
-        }
-    ]
-    selected = [{**sample_pool[i % len(sample_pool)], "id": i + 1} for i in range(question_count)]
-    return {
-        "topic": topic_title,
-        "difficulty": difficulty,
-        "question_type": "mcq",
-        "questions": selected,
-        "is_mock": True
-    }
+            options = shapes.texts(q.get("options"))
+            correct = shapes.number(q.get("correct_answer_index"), 0, len(options) - 1)
+            if len(options) < 2 or correct is None or correct != int(correct):
+                continue
+            item.update(options=options, correct_answer_index=int(correct))
+        result.append(item)
+    return result

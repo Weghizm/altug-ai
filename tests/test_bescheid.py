@@ -77,7 +77,7 @@ class BescheidTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([kb["id"] for kb in one], ["KB4"] * 5)
 
     async def test_oral_case_uses_only_the_chosen_areas(self):
-        answer = {"title": "T", "patient_vignette": "V", "questions": [{"id": "q1", "kb_id": "KB7"}, {"id": "q2", "kb_id": "KB1"}]}
+        answer = {"title": "T", "patient_vignette": "V", "questions": [{"id": "q1", "kb_id": "KB7", "question": "A?"}, {"id": "q2", "kb_id": "KB1", "question": "B?"}]}
         ai = AsyncMock(return_value=json.loads(json.dumps(answer)))
         with patch.object(kp, "_call_gemini_json", ai):
             case = await kp.generate_oral_case(focus_kb="KB1", areas=[{"id": "KB7", "hours": 40}, {"id": "KB3", "hours": 30}],

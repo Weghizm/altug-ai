@@ -1,3 +1,8 @@
+import { tx } from './i18nRuntime';
+
+/** Sunucunun hata açıklaması; metin değilse (ör. doğrulama listesi) verilen metin. */
+export const errorDetail = (data, fallback) => (typeof data?.detail === 'string' && data.detail ? data.detail : fallback);
+
 const TOKEN_KEY = 'altug_ai_auth_token';
 const USER_KEY = 'altug_ai_auth_user';
 
@@ -81,11 +86,12 @@ export async function apiFetch(url, options = {}, retried = false) {
   return res;
 }
 
-export async function downloadAuthorizedPdf(url, fallbackFilename = 'quiz.pdf') {
+export const downloadAuthorizedPdf = (url, filename) =>
+  downloadPdf(url, filename).catch(() => window.alert(tx('PDF indirilemedi. Tekrar deneyin.')));
+
+async function downloadPdf(url, fallbackFilename = 'quiz.pdf') {
   const res = await apiFetch(url);
-  if (!res.ok) {
-    throw new Error('PDF indirilemedi');
-  }
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const blob = await res.blob();
   const blobUrl = URL.createObjectURL(blob);
   const a = document.createElement('a');

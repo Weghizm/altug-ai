@@ -68,7 +68,8 @@ class GenerationTests(unittest.IsolatedAsyncioTestCase):
     async def test_oral_prompt_gets_plan_and_previous_titles(self):
         user = uuid.uuid4().hex
         model = AsyncMock(side_effect=lambda prompt, **kw: {"case_id": "oral-...", "title": "Titel " + uuid.uuid4().hex,
-                                                            "patient_vignette": story(uuid.uuid4().hex)})
+                                                            "patient_vignette": story(uuid.uuid4().hex),
+                                                            "questions": [{"kb_id": "KB1", "question": "Frage?"}]})
         with patch.object(kp, "_call_gemini_json", new=model):
             first = await kp.generate_oral_case(api_key="test-key-123", user_id=user)
             second = await kp.generate_oral_case(api_key="test-key-123", user_id=user)
