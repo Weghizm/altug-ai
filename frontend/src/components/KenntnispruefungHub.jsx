@@ -5,6 +5,7 @@ import { PROVIDERS, useAiSettings } from '../aiSettings';
 import AiSettingsPanel from './AiSettingsPanel';
 import AnamnesisSolver from './AnamnesisSolver';
 import FspHub from './FspHub';
+import ExamPhrases from './ExamPhrases';
 import StartGuide, { isGuideClosed, rememberGuideClosed } from './StartGuide';
 import KpOverview from './KpOverview';
 import { readPlan, storePlan } from '../bescheidPlan';
@@ -657,6 +658,8 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
             </div>
           </div>
 
+          <ExamPhrases exam="oral" step={oralCase ? oralStep : 'prep'} lang={lang} />
+
           {!oralCase && !oralLoading && (
             <div className="rounded-2xl bg-slate-900/60 border border-dashed border-slate-700 p-10 text-center space-y-2">
               <BookOpen className="w-8 h-8 text-teal-400 mx-auto" />
@@ -979,6 +982,8 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
               className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-teal-500"
             />
           </div>
+
+          <ExamPhrases exam="practical" step={pracScenario && !pracResult ? pracScenario.phases?.[activePhaseIdx]?.phase_id : 'kommentieren'} lang={lang} />
 
           {!pracScenario && !pracLoading && (
             <div className="rounded-2xl bg-slate-900/60 border border-dashed border-slate-700 p-10 text-center space-y-2">
