@@ -78,7 +78,7 @@ export const translations = {
     tabCreate: "Fragen Erstellen",
     tabChat: "AI Chat & Zusammenfassung",
     tabDocuments: "PDF Bibliothek",
-    tabQuizzes: "Gespeicherte Fälle",
+    tabQuizzes: "Gespeicherte Tests",
     tabHistory: "Ergebnisse & Statistik",
     
     // Status

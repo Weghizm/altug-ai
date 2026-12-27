@@ -10,7 +10,7 @@ export default function SavedQuizzes({ quizzes, onPlayQuiz, onDeleteQuiz }) {
         <FileText className="w-10 h-10 text-slate-600 mx-auto" />
         <h3 className="text-base font-semibold text-slate-300">Henüz Kayıtlı Bir Test Yok</h3>
         <p className="text-xs text-slate-500 max-w-sm mx-auto">
-          "Test Hazırla" sekmesinden PDF yükleyip konu başlığı seçerek ilk testinizi oluşturabilirsiniz.
+          "Soru Hazırla" sekmesinden PDF yükleyip konu başlığı seçerek ilk testinizi oluşturabilirsiniz.
         </p>
       </div>
     );

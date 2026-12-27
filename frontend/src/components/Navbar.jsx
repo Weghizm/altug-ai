@@ -8,10 +8,10 @@ export default function Navbar({ activeTab, setActiveTab, hasApiKey, onOpenSetti
 
   const navItems = [
     { id: 'kp', label: lang === 'de' ? 'Prüfungen' : 'Sınavlar', icon: Award },
-    { id: 'create', label: t.tabCreate, icon: Sparkles },
-    { id: 'chat', label: t.tabChat, icon: MessageSquare },
-    { id: 'documents', label: t.tabDocuments, icon: BookOpen },
-    { id: 'quizzes', label: t.tabQuizzes, icon: FileText },
+    { id: 'create', label: t.tabCreate, short: lang === 'de' ? 'Fragen' : 'Sorular', icon: Sparkles },
+    { id: 'chat', label: t.tabChat, short: lang === 'de' ? 'Chat' : 'Sohbet', icon: MessageSquare },
+    { id: 'documents', label: t.tabDocuments, short: lang === 'de' ? 'Bücher' : 'Kitaplar', icon: BookOpen },
+    { id: 'quizzes', label: t.tabQuizzes, short: lang === 'de' ? 'Tests' : 'Testler', icon: FileText },
     { id: 'doctors', label: lang === 'de' ? 'Für Ärzte' : 'Doktorlar için', short: lang === 'de' ? 'Ärzte' : 'Doktor', icon: BriefcaseMedical },
     ...(currentUser?.role === 'admin' ? [{ id: 'admin', label: 'Admin', icon: ShieldCheck }] : []),
   ];

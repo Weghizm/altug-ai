@@ -3,17 +3,18 @@ import { Camera, UploadCloud, X, Sparkles, Copy, Check, AlertCircle, Loader2, Ch
 import { translations } from '../i18n';
 import { tx, txLines } from '../i18nRuntime';
 import { apiFetch, errorDetail } from '../api';
+import { useDraft } from '../useDraft';
 
 export default function AnamnesisSolver({ lang: siteLang = 'tr', selectedDocId, aiPayload = {}, ensureKey = () => true }) {
   // Rapor açıkken kendi dilini korur; böylece çeviri sitenin geri kalanını etkilemez.
-  const [lang, setLang] = useState(siteLang);
+  const [lang, setLang] = useDraft('anamnez:lang', siteLang);
   const t = translations[lang] || translations.tr;
   const otherLang = lang !== 'de' ? 'de' : siteLang === 'de' ? 'tr' : siteLang;
   
-  const [anamnesisText, setAnamnesisText] = useState('');
+  const [anamnesisText, setAnamnesisText] = useDraft('anamnez:anamnesisText', '');
   const [selectedImages, setSelectedImages] = useState([]); // [{ id, base64, mimeType, name }]
-  const [analysisResult, setAnalysisResult] = useState(null);
-  const [cachedAnalyses, setCachedAnalyses] = useState({});
+  const [analysisResult, setAnalysisResult] = useDraft('anamnez:analysisResult', null);
+  const [cachedAnalyses, setCachedAnalyses] = useDraft('anamnez:cachedAnalyses', {});
   const [isLoading, setIsLoading] = useState(false);
   const [isTranslating, setIsTranslating] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');

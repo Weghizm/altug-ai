@@ -1,6 +1,6 @@
 import React from 'react';
 import { History, Award, CheckCircle2, Clock, Calendar, ChevronRight, BarChart2 } from 'lucide-react';
-import { dateLocale } from '../i18nRuntime';
+import { dateLocale, percent } from '../i18nRuntime';
 
 export default function HistoryResults({ results, onSelectResult }) {
   if (!results || results.length === 0) {
@@ -33,7 +33,7 @@ export default function HistoryResults({ results, onSelectResult }) {
         <div className="flex items-center space-x-6">
           <div className="text-center">
             <div className="text-xs text-slate-400">Ortalama Başarı</div>
-            <div className="text-3xl font-extrabold text-teal-400">%{avgScore}</div>
+            <div className="text-3xl font-extrabold text-teal-400">{percent(avgScore)}</div>
           </div>
           <div className="w-px h-10 bg-slate-800" />
           <div className="text-center">
@@ -55,10 +55,11 @@ export default function HistoryResults({ results, onSelectResult }) {
           });
 
           return (
-            <div
+            <button
+              type="button"
               key={res.id}
               onClick={() => onSelectResult(res)}
-              className="bg-slate-900/70 border border-slate-800 hover:border-blue-500/50 hover:bg-slate-900/90 rounded-2xl p-4 sm:p-5 flex items-center justify-between gap-4 cursor-pointer transition-all shadow-md group"
+              className="w-full text-start bg-slate-900/70 border border-slate-800 hover:border-blue-500/50 hover:bg-slate-900/90 rounded-2xl p-4 sm:p-5 flex items-center justify-between gap-4 cursor-pointer transition-all shadow-md group"
             >
               <div className="flex items-center space-x-4 min-w-0">
                 <div
@@ -70,7 +71,7 @@ export default function HistoryResults({ results, onSelectResult }) {
                       : 'bg-rose-950/60 text-rose-300 border-rose-600/40'
                   }`}
                 >
-                  <span className="text-sm font-extrabold">%{res.percentage}</span>
+                  <span className="text-sm font-extrabold">{percent(res.percentage)}</span>
                 </div>
 
                 <div className="min-w-0">
@@ -80,7 +81,7 @@ export default function HistoryResults({ results, onSelectResult }) {
                   <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400 mt-1">
                     <span className="text-emerald-400 font-medium">{res.score} / {res.total_questions} Doğru</span>
                     <span>•</span>
-                    <span>{Math.round(res.time_spent_seconds / 60)} dk</span>
+                    <span>{`${Math.floor(res.time_spent_seconds / 60)} dk ${res.time_spent_seconds % 60} sn`}</span>
                     <span>•</span>
                     <span>{dateStr}</span>
                   </div>
@@ -89,9 +90,9 @@ export default function HistoryResults({ results, onSelectResult }) {
 
               <div className="flex items-center space-x-2 text-slate-500 group-hover:text-blue-400 text-xs font-semibold shrink-0">
                 <span className="hidden sm:inline">Karneni İncele</span>
-                <ChevronRight className="w-4 h-4" />
+                <ChevronRight className="w-4 h-4 rtl:rotate-180" />
               </div>
-            </div>
+            </button>
           );
         })}
       </div>

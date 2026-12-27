@@ -18,7 +18,8 @@ import { translations } from './i18n';
 import { restoreDeviceKeys, sharedAiPayload } from './aiSettings';
 import ErrorBoundary from './components/ErrorBoundary';
 import { deleteDeviceBook, saveDeviceBook, syncDeviceBooks, usesDeviceBooks } from './deviceBooks';
-import { apiFetch, errorDetail, getAuthToken, getAuthUser, setAuthUser, clearAuthSession, startGuestSession } from './api';
+import { apiFetch, errorDetail, getAuthToken, getAuthUser, setAuthUser, clearAuthSession, startGuestSession, saveRecordsOnDevice } from './api';
+import { clearDrafts, useDraft } from './useDraft';
 import { loadLanguage, tx } from './i18nRuntime';
 
 export default function App({ initialLang = 'tr' }) {
@@ -35,7 +36,7 @@ export default function App({ initialLang = 'tr' }) {
   // Eski hesaplar (ör. yerel yönetici) adresin sonuna #giris ekleyerek girebilir.
   const [showLogin, setShowLogin] = useState(() => window.location.hash === '#giris');
 
-  const [activeTab, setActiveTab] = useState('kp'); // 'kp' (Sınavlar), 'create', 'chat', 'documents', 'quizzes', 'history', 'player', 'result'
+  const [activeTab, setActiveTab] = useState('kp'); // 'kp' (Sınavlar), 'create', 'chat', 'documents', 'quizzes', 'player', 'result'
   
   // Data States
   const [documents, setDocuments] = useState([]);
@@ -50,7 +51,8 @@ export default function App({ initialLang = 'tr' }) {
   const [questionType, setQuestionType] = useState('mcq'); // 'mcq' | 'classic'
   
   // Running Quiz & Results
-  const [currentQuiz, setCurrentQuiz] = useState(null);
+  const [currentQuiz, setCurrentQuiz] = useDraft('acik-test', null);
+  const [quizRun, setQuizRun] = useDraft('acik-test-no', 0); // 0: çözülmekte olan test yok
   const [currentResult, setCurrentResult] = useState(null);
   const [quizzes, setQuizzes] = useState([]);
   const [results, setResults] = useState([]);
@@ -120,6 +122,21 @@ export default function App({ initialLang = 'tr' }) {
     };
   }, []);
 
+  // Ücretsiz sunucu 15 dakika istek almayınca uyur. Sınav yazılırken uyumasın; unutulan sekme onu açık tutmasın.
+  useEffect(() => {
+    let lastActive = Date.now();
+    const touch = () => { lastActive = Date.now(); };
+    const events = ['pointerdown', 'keydown'];
+    events.forEach((name) => window.addEventListener(name, touch, { passive: true }));
+    const timer = setInterval(() => {
+      if (Date.now() - lastActive < 45 * 60000) fetch('/api/health').catch(() => {});
+    }, 9 * 60000);
+    return () => {
+      clearInterval(timer);
+      events.forEach((name) => window.removeEventListener(name, touch));
+    };
+  }, []);
+
   // İlk veri yükleme (yalnızca oturum açıldığında)
   useEffect(() => {
     if (!currentUser) return;
@@ -172,6 +189,7 @@ export default function App({ initialLang = 'tr' }) {
       const data = await res.json();
       if (requestToken === getAuthToken() && data.quizzes) {
         setQuizzes(data.quizzes);
+        saveRecordsOnDevice();
       }
     } catch (err) {
       console.error('Testler yüklenemedi:', err);
@@ -185,6 +203,7 @@ export default function App({ initialLang = 'tr' }) {
       const data = await res.json();
       if (requestToken === getAuthToken() && data.results) {
         setResults(data.results);
+        saveRecordsOnDevice();
       }
     } catch (err) {
       console.error('Sonuçlar yüklenemedi:', err);
@@ -241,6 +260,7 @@ export default function App({ initialLang = 'tr' }) {
       }
     } catch (err) {
       console.error('Belge silinemedi:', err);
+      setErrorMessage('Silinemedi. Tekrar deneyin.');
     }
   };
 
@@ -297,8 +317,7 @@ export default function App({ initialLang = 'tr' }) {
       }
 
       if (data.quiz) {
-        setCurrentQuiz(data.quiz);
-        setActiveTab('player');
+        startQuiz(data.quiz);
         fetchQuizzes();
       }
     } catch (err) {
@@ -306,6 +325,24 @@ export default function App({ initialLang = 'tr' }) {
     } finally {
       setIsGenerating(false);
     }
+  };
+
+  // Yarım test bırakılmak istenmezse yeni üretilen test yine Kayıtlı Testler'de durur.
+  const startQuiz = (quiz) => {
+    if (quizRun && currentQuiz?.id === quiz.id) {
+      setActiveTab('player');
+      return;
+    }
+    if (quizRun && !window.confirm(tx('Yarım kalan testinizdeki cevaplar silinecek. Yeni testi başlatmak istiyor musunuz?'))) return;
+    clearDrafts('test:');
+    setCurrentQuiz(quiz);
+    setQuizRun(Date.now());
+    setActiveTab('player');
+  };
+
+  const endQuiz = () => {
+    setQuizRun(0);
+    clearDrafts('test:');
   };
 
   const handleSubmitQuiz = async (submission) => {
@@ -321,6 +358,7 @@ export default function App({ initialLang = 'tr' }) {
       setErrorMessage('');
       setCurrentResult(data.result);
       setActiveTab('result');
+      endQuiz();
       fetchResults();
     } catch (err) {
       setErrorMessage(err instanceof TypeError ? 'Sunucuya ulaşılamadı. Sunucu uyanıyor olabilir.' : err.message);
@@ -328,18 +366,17 @@ export default function App({ initialLang = 'tr' }) {
     }
   };
 
-  const handlePlayExistingQuiz = (quiz) => {
-    setCurrentQuiz(quiz);
-    setActiveTab('player');
-  };
-
   const handleDeleteQuiz = async (quizId) => {
-    if (!window.confirm(tx('Bu testi silmek istediğinize emin misiniz?'))) return;
+    if (!window.confirm(tx('Bu test ve sonuçları silinecek. Emin misiniz?'))) return;
     try {
-      await apiFetch(`/api/quizzes/${quizId}`, { method: 'DELETE' });
+      const res = await apiFetch(`/api/quizzes/${quizId}`, { method: 'DELETE' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       setQuizzes((prev) => prev.filter((q) => q.id !== quizId));
+      if (quizRun && currentQuiz?.id === quizId) endQuiz();
+      fetchResults();
     } catch (err) {
       console.error('Test silinemedi:', err);
+      setErrorMessage('Silinemedi. Tekrar deneyin.');
     }
   };
 
@@ -359,6 +396,8 @@ export default function App({ initialLang = 'tr' }) {
   const handleLogout = () => {
     clearAuthSession();
     clearUserData();
+    endQuiz();
+    clearDrafts();
     setCurrentUser(null);
     setActiveTab('kp');
     openSession();
@@ -436,6 +475,15 @@ export default function App({ initialLang = 'tr' }) {
           </div>
         )}
 
+        {quizRun > 0 && activeTab !== 'player' && (
+          <div className="mb-6 px-4 py-3 rounded-2xl bg-slate-900/80 border border-blue-800 text-slate-200 flex items-center justify-between gap-3 text-xs sm:text-sm">
+            <span>Yarım kalan bir testiniz var.</span>
+            <button type="button" onClick={() => setActiveTab('player')} className="shrink-0 px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold">
+              Teste dön
+            </button>
+          </div>
+        )}
+
         {errorMessage && (
           <div className="mb-6 p-4 rounded-2xl bg-rose-950/40 border border-rose-800 text-rose-300 flex items-center justify-between text-xs sm:text-sm">
             <div className="flex items-center space-x-2">
@@ -462,6 +510,23 @@ export default function App({ initialLang = 'tr' }) {
           />
           </ErrorBoundary>
         </div>
+        {quizRun > 0 && currentQuiz && (
+          <div className={activeTab === 'player' ? '' : 'hidden'}>
+            <ErrorBoundary>
+              <QuizPlayer
+                key={quizRun}
+                quiz={currentQuiz}
+                active={activeTab === 'player'}
+                onSubmitQuiz={handleSubmitQuiz}
+                onCancel={() => {
+                  if (!window.confirm(tx('Testten çıkarsanız cevaplarınız silinir. Çıkmak istiyor musunuz?'))) return;
+                  endQuiz();
+                  setActiveTab('create');
+                }}
+              />
+            </ErrorBoundary>
+          </div>
+        )}
         <ErrorBoundary key={activeTab}>
 
 
@@ -628,34 +693,26 @@ export default function App({ initialLang = 'tr' }) {
 
         {/* 5. SEKME: KAYITLI TESTLER */}
         {activeTab === 'quizzes' && (
+          <div className="space-y-10">
           <SavedQuizzes
             quizzes={quizzes}
-            onPlayQuiz={handlePlayExistingQuiz}
+            onPlayQuiz={startQuiz}
             onDeleteQuiz={handleDeleteQuiz}
           />
+          {results.length > 0 && (
+            <HistoryResults
+              results={results}
+              onSelectResult={(res) => {
+                setCurrentResult(res);
+                setActiveTab('result');
+                window.scrollTo({ top: 0 });
+              }}
+            />
+          )}
+          </div>
         )}
 
         {activeTab === 'doctors' && <DoctorArea lang={lang} />}
-
-        {/* 6. SEKME: GEÇMİŞ & KARNE */}
-        {activeTab === 'history' && (
-          <HistoryResults
-            results={results}
-            onSelectResult={(res) => {
-              setCurrentResult(res);
-              setActiveTab('result');
-            }}
-          />
-        )}
-
-        {/* 7. EKRAN: İNTERAKTİF SINAV OYNATICI */}
-        {activeTab === 'player' && currentQuiz && (
-          <QuizPlayer
-            quiz={currentQuiz}
-            onSubmitQuiz={handleSubmitQuiz}
-            onCancel={() => setActiveTab('create')}
-          />
-        )}
 
         {/* 8. EKRAN: SINAV SONUCU & KARNE */}
         {activeTab === 'result' && currentResult && (
@@ -667,8 +724,7 @@ export default function App({ initialLang = 'tr' }) {
                 setErrorMessage('Bu testin soruları artık kayıtlı değil. Yeni bir test oluşturun.');
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               } else {
-                setCurrentQuiz(q);
-                setActiveTab('player');
+                startQuiz(q);
               }
             }}
             onNewQuiz={() => setActiveTab('create')}

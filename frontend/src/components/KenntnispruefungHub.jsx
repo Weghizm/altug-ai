@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { apiFetch, errorDetail } from '../api';
+import { apiFetch, errorDetail, saveRecordsOnDevice } from '../api';
+import { useDraft } from '../useDraft';
 import { LANGUAGES } from '../i18nRuntime';
 import { PROVIDERS, useAiSettings } from '../aiSettings';
 import AiSettingsPanel from './AiSettingsPanel';
@@ -32,38 +33,38 @@ function SafetyAlerts({ items, isDe }) {
 export default function KenntnispruefungHub({ lang = 'tr', documents = [], selectedDocId, currentUser, providerKeys, onSettingsChanged, onOpenLibrary }) {
   const isDe = lang === 'de';
 
-  const [subMode, setSubMode] = useState('overview'); // 'overview' | 'oral' | 'practical' | 'fsp' | 'anamnesis'
+  const [subMode, setSubMode] = useDraft('kp:subMode', 'overview'); // 'overview' | 'oral' | 'practical' | 'fsp' | 'anamnesis'
   const [curriculum, setCurriculum] = useState(null);
   const [progress, setProgress] = useState(null);
   const [attempts, setAttempts] = useState([]);
   const [loadingInit, setLoadingInit] = useState(true);
 
   // Shared generation options
-  const [examLang, setExamLang] = useState(lang);
+  const [examLang, setExamLang] = useDraft('kp:examLang', lang);
   const [docIds, setDocIds] = useState(selectedDocId ? [selectedDocId] : []);
 
   const [plan, setPlan] = useState(readPlan);
 
   // Oral exam states
-  const [focusKb, setFocusKb] = useState('ALL');
-  const [oralTopic, setOralTopic] = useState('');
-  const [oralCase, setOralCase] = useState(null);
-  const [oralStep, setOralStep] = useState('prep'); // 'prep' | 'exam' | 'result'
-  const [oralSummary, setOralSummary] = useState('');
-  const [oralAnswers, setOralAnswers] = useState({});
-  const [oralResult, setOralResult] = useState(null);
+  const [focusKb, setFocusKb] = useDraft('kp:focusKb', 'ALL');
+  const [oralTopic, setOralTopic] = useDraft('kp:oralTopic', '');
+  const [oralCase, setOralCase] = useDraft('kp:oralCase', null);
+  const [oralStep, setOralStep] = useDraft('kp:oralStep', 'prep'); // 'prep' | 'exam' | 'result'
+  const [oralSummary, setOralSummary] = useDraft('kp:oralSummary', '');
+  const [oralAnswers, setOralAnswers] = useDraft('kp:oralAnswers', {});
+  const [oralResult, setOralResult] = useDraft('kp:oralResult', null);
   const [oralLoading, setOralLoading] = useState(false);
   const [showHints, setShowHints] = useState({});
-  const [prepSeconds, setPrepSeconds] = useState(0);
+  const [prepSeconds, setPrepSeconds] = useDraft('kp:prepSeconds', 0);
 
   // Practical exam states
-  const [pracDomain, setPracDomain] = useState('viszeral_gefaess');
-  const [pracUrgency, setPracUrgency] = useState('elective');
-  const [pracTopic, setPracTopic] = useState('');
-  const [pracScenario, setPracScenario] = useState(null);
-  const [activePhaseIdx, setActivePhaseIdx] = useState(0);
-  const [pracActions, setPracActions] = useState({});
-  const [pracResult, setPracResult] = useState(null);
+  const [pracDomain, setPracDomain] = useDraft('kp:pracDomain', 'viszeral_gefaess');
+  const [pracUrgency, setPracUrgency] = useDraft('kp:pracUrgency', 'elective');
+  const [pracTopic, setPracTopic] = useDraft('kp:pracTopic', '');
+  const [pracScenario, setPracScenario] = useDraft('kp:pracScenario', null);
+  const [activePhaseIdx, setActivePhaseIdx] = useDraft('kp:activePhaseIdx', 0);
+  const [pracActions, setPracActions] = useDraft('kp:pracActions', {});
+  const [pracResult, setPracResult] = useDraft('kp:pracResult', null);
   const [pracLoading, setPracLoading] = useState(false);
   const [showModelInResult, setShowModelInResult] = useState(true);
   const [translating, setTranslating] = useState(false);
@@ -72,7 +73,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
   const [showAiPanel, setShowAiPanel] = useState(false);
   const [showGuide, setShowGuide] = useState(() => !isGuideClosed());
   const [editingPlan, setEditingPlan] = useState(false);
-  const [opened, setOpened] = useState({});
+  const [opened, setOpened] = useState({ [subMode]: true });
   const isExamSection = ['overview', 'oral', 'practical'].includes(subMode);
 
   const sections = [
@@ -153,6 +154,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
     return known[newLang];
   };
 
+  const siteLang = useRef(lang);
   const handleExamLangChange = async (newLang) => {
     const previous = examLang;
     setExamLang(newLang);
@@ -183,9 +185,10 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
   };
 
   useEffect(() => {
-    if (lang && lang !== examLang) {
-      handleExamLangChange(lang);
-    }
+    // Yalnızca site dili değişince; sayfa yenilenince seçili sınav dili korunur.
+    if (siteLang.current === lang) return;
+    siteLang.current = lang;
+    if (lang !== examLang) handleExamLangChange(lang);
   }, [lang]);
 
   useEffect(() => {
@@ -202,6 +205,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
         setCurriculum(data.curriculum);
         setProgress(data.progress);
         setAttempts(data.attempts || []);
+        saveRecordsOnDevice();
       }
     } catch (err) {
       console.error('KP müfredatı yüklenemedi:', err);
@@ -212,7 +216,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
 
   useEffect(() => {
     fetchCurriculum();
-  }, []);
+  }, [currentUser?.id]);
 
   // Prep timer when in oral 'prep' step
   useEffect(() => {

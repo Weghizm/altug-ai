@@ -793,3 +793,64 @@ def delete_kp_attempt(attempt_id: str, user_id: str) -> bool:
 # Veritabanını ilk başlatmada hazırla
 init_db()
 
+
+# ----------------- ÖĞRENCİ KAYITLARININ YEDEĞİ -----------------
+# Ücretsiz sunucu uykuya geçince veritabanı silinir. Kayıtlar tarayıcıda yedeklenir ve geri yüklenir.
+
+_RECORD_COLUMNS = {
+    "quizzes": {"id": str, "title": str, "doc_id": str, "topics_json": list, "difficulty": str,
+                "question_count": int, "created_at": str, "questions_json": list},
+    "quiz_results": {"id": str, "quiz_id": str, "quiz_title": str, "score": int, "total_questions": int,
+                     "percentage": float, "time_spent_seconds": int, "completed_at": str, "answers_json": list},
+    "kp_attempts": {"id": str, "mode": str, "domain_id": str, "title": str, "language": str, "grade": float,
+                    "passed": int, "details_json": dict, "completed_at": str},
+}
+_RECORD_LIMIT = 100
+
+
+def export_records(user_id: str) -> Dict[str, List[Dict]]:
+    conn = get_db_connection()
+    try:
+        result = {}
+        for table, columns in _RECORD_COLUMNS.items():
+            date = "created_at" if table == "quizzes" else "completed_at"
+            rows = conn.execute(f"SELECT {', '.join(columns)} FROM {table} WHERE user_id = ? ORDER BY {date} DESC LIMIT ?",
+                                (user_id, _RECORD_LIMIT)).fetchall()
+            result[table] = [dict(zip(columns, row)) for row in rows]
+        return result
+    finally:
+        conn.close()
+
+
+def _record_value(value: Any, kind: type):
+    if kind in (list, dict):
+        data = json.loads(value)
+        if not isinstance(data, kind) or (kind is list and not all(isinstance(x, (dict, str)) for x in data)):
+            raise ValueError("Beklenmeyen kayıt biçimi")
+        return value
+    if kind is str:
+        if value is not None and not isinstance(value, str):
+            raise ValueError("Beklenmeyen kayıt biçimi")
+        return value
+    return kind(value)
+
+
+def import_records(user_id: str, records: Dict[str, Any]) -> int:
+    """Eksik kayıtları ekler, var olanlara dokunmaz. Bozuk satır atlanır."""
+    added = 0
+    conn = get_db_connection()
+    try:
+        for table, columns in _RECORD_COLUMNS.items():
+            rows = records.get(table)
+            for row in (rows if isinstance(rows, list) else [])[:_RECORD_LIMIT]:
+                try:
+                    values = [_record_value(row.get(name), kind) for name, kind in columns.items()]
+                    added += conn.execute(
+                        f"INSERT INTO {table} (user_id, {', '.join(columns)}) VALUES (?{', ?' * len(columns)}) ON CONFLICT(id) DO NOTHING",
+                        [user_id, *values]).rowcount
+                except (AttributeError, TypeError, ValueError, OverflowError, sqlite3.IntegrityError):
+                    continue
+        conn.commit()
+    finally:
+        conn.close()
+    return added

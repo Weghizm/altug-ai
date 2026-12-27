@@ -1,4 +1,5 @@
 import { tx } from './i18nRuntime';
+import { backupRecords, restoreRecords } from './deviceRecords';
 
 /** Sunucunun hata açıklaması; metin değilse (ör. doğrulama listesi) verilen metin. */
 export const errorDetail = (data, fallback) => (typeof data?.detail === 'string' && data.detail ? data.detail : fallback);
@@ -35,6 +36,8 @@ export function setAuthUser(user) {
   }
 }
 
+export const saveRecordsOnDevice = () => backupRecords(getAuthUser(), getAuthToken());
+
 export function clearAuthSession() {
   localStorage.removeItem(TOKEN_KEY);
   localStorage.removeItem(USER_KEY);
@@ -53,6 +56,7 @@ export function startGuestSession() {
       const data = await res.json();
       setAuthToken(data.token);
       setAuthUser(data.user);
+      await restoreRecords(data.user, data.token);
       return data.user;
     })().finally(() => { guestRequest = null; });
   }

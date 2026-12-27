@@ -32,7 +32,8 @@ from db import (
     save_chat_message, get_chat_history, clear_chat_history,
     save_case_evaluation, get_case_evaluations_history, get_student_learning_analytics,
     delete_case_evaluation, clear_case_evaluations_history,
-    save_kp_attempt, get_kp_attempts, get_kp_progress, delete_kp_attempt
+    save_kp_attempt, get_kp_attempts, get_kp_progress, delete_kp_attempt,
+    export_records, import_records
 )
 from pdf_processor import extract_pdf_structure, get_topic_content, analyze_kp_alignment
 from quiz_generator import generate_quiz_prompt, clean_questions, shuffle_options
@@ -682,6 +683,31 @@ def submit_quiz(req: SubmitQuizRequest, current_user: dict = Depends(get_current
         "success": True,
         "result": result
     }
+
+MAX_RECORDS_BYTES = 15 * 1024 * 1024
+
+
+@app.get("/api/records")
+def backup_records(current_user: dict = Depends(get_current_user)):
+    """Testler, sonuçlar ve sınav denemeleri. Tarayıcı bunu yedek olarak saklar."""
+    return export_records(current_user["id"])
+
+
+@app.post("/api/records")
+async def restore_records(request: Request, current_user: dict = Depends(get_current_user)):
+    raw = bytearray()
+    async for chunk in request.stream():
+        raw += chunk
+        if len(raw) > MAX_RECORDS_BYTES:
+            raise HTTPException(status_code=413, detail="Yedek çok büyük.")
+    try:
+        records = json.loads(raw)
+    except ValueError:
+        records = None
+    if not isinstance(records, dict):
+        raise HTTPException(status_code=400, detail="Yedek okunamadı.")
+    return {"added": await run_in_threadpool(import_records, current_user["id"], records)}
+
 
 @app.get("/api/results")
 def list_results(current_user: dict = Depends(get_current_user)):

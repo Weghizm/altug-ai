@@ -3,6 +3,7 @@ import { BookOpen, CircleAlert, ExternalLink, Info, MessagesSquare } from 'lucid
 import { CHECKED_ON, EXAM_PARTS, INFO_SECTIONS, KEY_FACTS, PHRASES, PLAIN_TERMS, SCORE_TABLE, SOURCES } from '../fspContent';
 import { RULES, STATES } from '../fspStates';
 import FspPractice from './FspPractice';
+import { useDraft } from '../useDraft';
 
 const CARD = 'rounded-2xl bg-slate-900 border border-slate-800 p-4 sm:p-5';
 const HEADING = 'text-sm font-bold text-slate-100';
@@ -223,8 +224,8 @@ function PhraseBook({ isDe }) {
 
 export default function FspHub({ lang = 'tr', aiPayload, ensureKey }) {
   const isDe = lang === 'de';
-  const [section, setSection] = useState('info');
-  const [practiceOpened, setPracticeOpened] = useState(false);
+  const [section, setSection] = useDraft('fsp:bolum', 'info');
+  const [practiceOpened, setPracticeOpened] = useState(section === 'practice');
 
   const sections = [
     { id: 'info', icon: Info, label: isDe ? 'Prüfungsinfo' : 'Sınav Bilgisi' },

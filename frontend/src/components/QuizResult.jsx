@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Award, CheckCircle2, XCircle, HelpCircle, Download, RotateCcw, PlusCircle, Clock, BookOpen, Lightbulb, ChevronDown, ChevronUp } from 'lucide-react';
 import { downloadAuthorizedPdf } from '../api';
+import { percent } from '../i18nRuntime';
 
 export default function QuizResult({ result, onRetake, onNewQuiz }) {
   const [filter, setFilter] = useState('all'); // all, wrong, correct
@@ -72,7 +73,7 @@ export default function QuizResult({ result, onRetake, onNewQuiz }) {
 
           {/* Başarı Yüzdesi Çemberi / Rozeti */}
           <div className={`flex flex-col items-center justify-center p-5 rounded-2xl border ${getBadgeColor(percentage)} shadow-lg`}>
-            <span className="text-4xl font-extrabold tracking-tight">%{percentage}</span>
+            <span className="text-4xl font-extrabold tracking-tight">{percent(percentage)}</span>
             <span className="text-xs font-semibold uppercase tracking-wider mt-0.5">Başarı Oranı</span>
           </div>
         </div>

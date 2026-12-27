@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, Circle, Loader2, Mic, MicOff, RotateCcw, Send, Sparkles, Volume2 } from 'lucide-react';
 import { apiFetch } from '../api';
+import { useDraft } from '../useDraft';
 import { EXAM_PARTS, OFFICIAL_EXAMPLES, PHRASES } from '../fspContent';
 
 const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -141,14 +142,14 @@ function Result({ result, part, isDe }) {
 function PartPractice({ part, lang, aiPayload, ensureKey }) {
   const isDe = lang === 'de';
   const isWritten = part.id === 't3';
-  const [scenario, setScenario] = useState(OFFICIAL_EXAMPLES[part.id]);
-  const [isOfficial, setIsOfficial] = useState(true);
-  const [run, setRun] = useState(null); // { endsAt, stoppedAt }
-  const [messages, setMessages] = useState([]);
-  const [draft, setDraft] = useState('');
+  const [scenario, setScenario] = useDraft(`fsp:${part.id}:scenario`, OFFICIAL_EXAMPLES[part.id]);
+  const [isOfficial, setIsOfficial] = useDraft(`fsp:${part.id}:isOfficial`, true);
+  const [run, setRun] = useDraft(`fsp:${part.id}:run`, null); // { endsAt, stoppedAt }
+  const [messages, setMessages] = useDraft(`fsp:${part.id}:messages`, []);
+  const [draft, setDraft] = useDraft(`fsp:${part.id}:draft`, '');
   const [busy, setBusy] = useState(''); // 'scenario' | 'reply' | 'evaluate'
   const [error, setError] = useState('');
-  const [result, setResult] = useState(null);
+  const [result, setResult] = useDraft(`fsp:${part.id}:result`, null);
 
   const reset = () => {
     setRun(null);
@@ -357,8 +358,8 @@ function PartPractice({ part, lang, aiPayload, ensureKey }) {
 
 export default function FspPractice({ lang, aiPayload, ensureKey }) {
   const isDe = lang === 'de';
-  const [active, setActive] = useState('t1');
-  const [opened, setOpened] = useState({ t1: true });
+  const [active, setActive] = useDraft('fsp:active', 't1');
+  const [opened, setOpened] = useState({ [active]: true });
 
   return (
     <div className="space-y-4">

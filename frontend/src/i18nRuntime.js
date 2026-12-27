@@ -25,6 +25,7 @@ let patterns = [];
 let cache = new Map();
 
 export const isTranslating = () => words !== null;
+export const percent = (n) => (current === 'tr' ? `%${n}` : `${n} %`);
 export const dateLocale = () => DATE_LOCALES[current];
 
 export function savedLanguage() {
