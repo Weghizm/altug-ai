@@ -238,4 +238,7 @@ export default {
   "Testten çıkarsanız cevaplarınız silinir. Çıkmak istiyor musunuz?": "Wenn Sie den Test verlassen, gehen Ihre Antworten verloren. Trotzdem verlassen?",
   "Yarım kalan testinizdeki cevaplar silinecek. Yeni testi başlatmak istiyor musunuz?": "Die Antworten im offenen Test gehen verloren. Neuen Test starten?",
   "Silinemedi. Tekrar deneyin.": "Löschen fehlgeschlagen. Bitte erneut versuchen.",
+  "Tamamlanan test: {}": "Abgeschlossene Tests: {}",
+  "{} soru": "Fragen: {}",
+  "Düzey: {}": "Niveau: {}",
 };

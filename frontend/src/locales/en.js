@@ -701,4 +701,7 @@ export default {
   "Testten çıkarsanız cevaplarınız silinir. Çıkmak istiyor musunuz?": "If you leave the quiz, your answers will be deleted. Leave now?",
   "Yarım kalan testinizdeki cevaplar silinecek. Yeni testi başlatmak istiyor musunuz?": "The answers in your unfinished quiz will be deleted. Start the new quiz?",
   "Silinemedi. Tekrar deneyin.": "Could not be deleted. Please try again.",
+  "Tamamlanan test: {}": "Completed quizzes: {}",
+  "{} soru": "Questions: {}",
+  "Düzey: {}": "Level: {}",
 };

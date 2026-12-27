@@ -717,4 +717,7 @@ export default {
   "Testten çıkarsanız cevaplarınız silinir. Çıkmak istiyor musunuz?": "إذا خرجت من الاختبار فستُحذف إجاباتك. هل تريد الخروج؟",
   "Yarım kalan testinizdeki cevaplar silinecek. Yeni testi başlatmak istiyor musunuz?": "ستُحذف إجابات اختبارك غير المكتمل. هل تريد بدء الاختبار الجديد؟",
   "Silinemedi. Tekrar deneyin.": "تعذّر الحذف. حاول مرة أخرى.",
+  "Tamamlanan test: {}": "الاختبارات المكتملة: {}",
+  "{} soru": "عدد الأسئلة: {}",
+  "Düzey: {}": "المستوى: {}",
 };

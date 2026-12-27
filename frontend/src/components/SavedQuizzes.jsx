@@ -64,7 +64,7 @@ export default function SavedQuizzes({ quizzes, onPlayQuiz, onDeleteQuiz }) {
                 <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400 mt-2">
                   <span className="flex items-center space-x-1">
                     <Layers className="w-3.5 h-3.5 text-blue-400" />
-                    <span>{quiz.question_count} Soru</span>
+                    <span>{`${quiz.question_count} soru`}</span>
                   </span>
                   <span>•</span>
                   <span className="flex items-center space-x-1">

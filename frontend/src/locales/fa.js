@@ -717,4 +717,7 @@ export default {
   "Testten çıkarsanız cevaplarınız silinir. Çıkmak istiyor musunuz?": "اگر از تست خارج شوید پاسخ‌هایتان حذف می‌شود. خارج می‌شوید؟",
   "Yarım kalan testinizdeki cevaplar silinecek. Yeni testi başlatmak istiyor musunuz?": "پاسخ‌های تست ناتمام حذف می‌شود. تست جدید را شروع می‌کنید؟",
   "Silinemedi. Tekrar deneyin.": "حذف نشد. دوباره تلاش کنید.",
+  "Tamamlanan test: {}": "تست‌های کامل‌شده: {}",
+  "{} soru": "{} سؤال",
+  "Düzey: {}": "سطح: {}",
 };

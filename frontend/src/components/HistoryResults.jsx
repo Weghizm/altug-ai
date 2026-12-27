@@ -27,7 +27,7 @@ export default function HistoryResults({ results, onSelectResult }) {
         <div>
           <span className="text-xs font-semibold uppercase tracking-wider text-blue-400">Performans Özeti</span>
           <h2 className="text-xl font-bold text-slate-100 mt-1">Sınav Geçmişiniz ve Karneniz</h2>
-          <p className="text-xs text-slate-400 mt-1">Toplam {totalSolved} sınav tamamlandı.</p>
+          <p className="text-xs text-slate-400 mt-1">{`Tamamlanan test: ${totalSolved}`}</p>
         </div>
 
         <div className="flex items-center space-x-6">
@@ -63,7 +63,7 @@ export default function HistoryResults({ results, onSelectResult }) {
             >
               <div className="flex items-center space-x-4 min-w-0">
                 <div
-                  className={`w-12 h-12 rounded-xl flex flex-col items-center justify-center shrink-0 font-bold text-xs border ${
+                  className={`w-14 h-12 rounded-xl flex flex-col items-center justify-center shrink-0 font-bold text-xs border ${
                     res.percentage >= 70
                       ? 'bg-emerald-950/60 text-emerald-300 border-emerald-600/40'
                       : res.percentage >= 40
@@ -71,7 +71,7 @@ export default function HistoryResults({ results, onSelectResult }) {
                       : 'bg-rose-950/60 text-rose-300 border-rose-600/40'
                   }`}
                 >
-                  <span className="text-sm font-extrabold">{percent(res.percentage)}</span>
+                  <span className="text-sm font-extrabold whitespace-nowrap">{percent(Math.round(res.percentage))}</span>
                 </div>
 
                 <div className="min-w-0">

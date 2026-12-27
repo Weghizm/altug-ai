@@ -91,7 +91,7 @@ export default function QuizPlayer({ quiz, active, onSubmitQuiz, onCancel }) {
         
         <div>
           <span className="text-[11px] font-semibold uppercase tracking-wider text-teal-400 px-2.5 py-0.5 rounded-full bg-teal-500/10 border border-teal-500/20">
-            {quiz.difficulty || 'Standart'} Düzey
+            {`Düzey: ${quiz.difficulty || 'Standart'}`}
           </span>
           <h2 className="text-base font-bold text-slate-100 mt-1 truncate max-w-md" title={quiz.title}>
             {quiz.title}
