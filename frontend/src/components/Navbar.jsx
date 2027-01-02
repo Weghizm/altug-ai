@@ -28,7 +28,7 @@ export default function Navbar({ activeTab, setActiveTab, hasApiKey, onOpenSetti
               <Stethoscope className="w-5 h-5 text-white" />
             </div>
             <div>
-              <span className="font-bold text-base sm:text-lg text-white whitespace-nowrap">
+              <span className="font-bold text-sm min-[380px]:text-base sm:text-lg text-white whitespace-nowrap">
                 Sınav Asistanı
               </span>
             </div>

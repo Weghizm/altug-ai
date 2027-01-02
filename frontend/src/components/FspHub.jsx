@@ -4,21 +4,7 @@ import { CHECKED_ON, EXAM_PARTS, INFO_SECTIONS, KEY_FACTS, PHRASES, PLAIN_TERMS,
 import { RULES, STATES } from '../fspStates';
 import FspPractice from './FspPractice';
 import { useDraft } from '../useDraft';
-
-const CARD = 'rounded-2xl bg-slate-900 border border-slate-800 p-4 sm:p-5';
-const HEADING = 'text-sm font-bold text-slate-100';
-
-function SourceLinks({ ids }) {
-  return (
-    <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[11px]">
-      {ids.map((id) => (
-        <a key={id} href={SOURCES[id].url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-teal-300 hover:underline">
-          {SOURCES[id].label}<ExternalLink className="w-3 h-3" />
-        </a>
-      ))}
-    </p>
-  );
-}
+import { CARD, HEADING, InfoSection, SourceLinks } from './infoParts';
 
 function ScoreTable({ title, table, isDe }) {
   return (
@@ -145,7 +131,7 @@ function ExamInfo({ isDe, onPractice }) {
             </li>
           ))}
         </ul>
-        <SourceLinks ids={['page', 'example']} />
+        <SourceLinks sources={SOURCES} ids={['page', 'example']} />
       </section>
 
       <section className={CARD}>
@@ -154,22 +140,11 @@ function ExamInfo({ isDe, onPractice }) {
           <ScoreTable title={isDe ? 'Mündlich' : 'Sözlü'} table={SCORE_TABLE.oral} isDe={isDe} />
           <ScoreTable title={isDe ? 'Schriftlich' : 'Yazılı'} table={SCORE_TABLE.written} isDe={isDe} />
         </div>
-        <SourceLinks ids={['criteria']} />
+        <SourceLinks sources={SOURCES} ids={['criteria']} />
       </section>
 
       <div className="grid items-start gap-4 lg:grid-cols-2">
-        {INFO_SECTIONS.map((section) => {
-          const List = section.steps ? 'ol' : 'ul';
-          return (
-            <section key={section.title[1]} className={CARD}>
-              <h2 className={HEADING}>{pick(section.title)}</h2>
-              <List className={`mt-3 space-y-2 ps-4 text-xs leading-relaxed text-slate-300 ${section.steps ? 'list-decimal' : 'list-disc'}`}>
-                {section.items.map((item) => <li key={item[1]} className="break-words">{pick(item)}</li>)}
-              </List>
-              <SourceLinks ids={section.sources} />
-            </section>
-          );
-        })}
+        {INFO_SECTIONS.map((section) => <InfoSection key={section.title[1]} section={section} sources={SOURCES} pick={pick} />)}
         <section className={CARD}>
           <h2 className={HEADING}>{isDe ? 'Offizielle Dokumente' : 'Resmi belgeler'}</h2>
           <ul className="mt-3 space-y-2 text-xs">

@@ -96,7 +96,7 @@ export default function KpOverview({
         <section className={CARD}>
           <h2 className="text-base font-bold text-white">{isDe ? 'Praktischer Teil' : 'Pratik bölüm'}</h2>
           <p className="text-xs text-slate-400 mt-0.5 mb-2">
-            {isDe ? '2 von 4 Bereichen, je höchstens 120 Min. Jede Situation muss einzeln bestanden werden.' : '4 alandan 2’si, her biri en çok 120 dk. Her durum ayrı ayrı geçilmeli.'}
+            {isDe ? '2 bis 4 Situationen, je höchstens 120 Min. Die Anzahl steht im Bescheid, jede muss einzeln bestanden werden.' : '2–4 durum, her biri en çok 120 dk. Sayısı Bescheid’da yazar, her durum ayrı ayrı geçilmeli.'}
           </p>
           <div className="divide-y divide-slate-800">
             {domains.map((d) => {

@@ -9,12 +9,13 @@ import FspHub from './FspHub';
 import ExamPhrases from './ExamPhrases';
 import StartGuide, { isGuideClosed, rememberGuideClosed } from './StartGuide';
 import KpOverview from './KpOverview';
+import AtaExamInfo from './AtaExamInfo';
 import { readPlan, storePlan } from '../bescheidPlan';
 import {
   CheckCircle2, XCircle, Clock, Stethoscope,
   Activity, ShieldAlert, Sparkles, ChevronRight, RotateCcw,
   Trash2, Eye, EyeOff, BookOpen, AlertTriangle, ClipboardCheck,
-  CircleHelp, Languages, LayoutGrid, MessagesSquare, Settings2
+  CircleHelp, Info, Languages, LayoutGrid, MessagesSquare, Settings2
 } from 'lucide-react';
 
 function SafetyAlerts({ items, isDe }) {
@@ -82,6 +83,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
   const [showAiPanel, setShowAiPanel] = useState(false);
   const [showGuide, setShowGuide] = useState(() => !isGuideClosed());
   const [editingPlan, setEditingPlan] = useState(false);
+  const [overviewTab, setOverviewTab] = useDraft('kp:genelSekme', 'plan'); // 'plan' | 'info'
   const [opened, setOpened] = useState({ [subMode]: true });
   const isExamSection = ['overview', 'oral', 'practical'].includes(subMode);
 
@@ -107,8 +109,15 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
     setShowGuide(false);
   };
 
+  const openExamInfo = () => {
+    openSection('overview');
+    setOverviewTab('info');
+    scrollToId('overview-tabs');
+  };
+
   const openGuide = () => {
     openSection('overview');
+    setOverviewTab('plan');
     setShowGuide(true);
     scrollToId('start-guide');
   };
@@ -516,7 +525,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
         </nav>
       </div>
 
-      {showGuide && subMode === 'overview' && !loadingInit && (
+      {showGuide && subMode === 'overview' && overviewTab === 'plan' && !loadingInit && (
         <div id="start-guide" className="scroll-mt-20">
           <StartGuide
             isDe={isDe}
@@ -536,7 +545,7 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
         </div>
       )}
 
-      {ai.isMissing && !showAiPanel && subMode !== 'fsp' && !(showGuide && subMode === 'overview') && (
+      {ai.isMissing && !showAiPanel && subMode !== 'fsp' && !(subMode === 'overview' && (showGuide || overviewTab === 'info')) && (
         <div className="no-print rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs text-amber-200">
           <span>
             {isDe
@@ -571,6 +580,27 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
 
       {/* ==================== 1. GENEL BAKIŞ ==================== */}
       {subMode === 'overview' && (
+        <nav id="overview-tabs" aria-label={isDe ? 'Übersicht' : 'Genel Bakış'} className="no-print scroll-mt-20 flex gap-5 border-b border-slate-800 px-1">
+          {[
+            { id: 'plan', icon: LayoutGrid, label: isDe ? 'Mein Prüfungsplan' : 'Sınav planım' },
+            { id: 'info', icon: Info, label: isDe ? 'Prüfungsinfo' : 'Sınav Bilgisi' },
+          ].map(({ id, icon: Icon, label }) => (
+            <button key={id} type="button" onClick={() => setOverviewTab(id)} aria-current={overviewTab === id ? 'page' : undefined}
+              className={`-mb-px inline-flex items-center gap-1.5 border-b-2 py-2.5 text-xs font-semibold transition-colors ${
+                overviewTab === id ? 'border-teal-400 text-teal-300' : 'border-transparent text-slate-400 hover:text-slate-100'
+              }`}>
+              <Icon className="w-3.5 h-3.5 shrink-0" />{label}
+            </button>
+          ))}
+        </nav>
+      )}
+      {(subMode === 'oral' || subMode === 'practical') && (
+        <button type="button" onClick={openExamInfo} className="no-print inline-flex items-center gap-1.5 px-1 text-xs font-semibold text-teal-300 hover:underline">
+          <Info className="w-3.5 h-3.5 shrink-0" />{isDe ? 'Wie läuft diese Prüfung ab?' : 'Bu sınav nasıl işliyor?'}
+        </button>
+      )}
+      {subMode === 'overview' && overviewTab === 'info' && <AtaExamInfo isDe={isDe} onPractice={openSection} />}
+      {subMode === 'overview' && overviewTab === 'plan' && (
         loadingInit ? (
           <div className="text-center py-12 text-xs text-slate-400">
             {isDe ? 'Daten werden geladen...' : 'Denklik bildirimi verileri yükleniyor...'}
