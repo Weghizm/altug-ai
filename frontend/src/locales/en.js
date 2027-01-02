@@ -704,4 +704,5 @@ export default {
   "Tamamlanan test: {}": "Completed quizzes: {}",
   "{} soru": "Questions: {}",
   "Düzey: {}": "Level: {}",
+  "Sunucu uyanıyor, bu bir dakika kadar sürebilir.": "The server is waking up. This can take up to a minute.",
 };

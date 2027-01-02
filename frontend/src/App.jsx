@@ -31,7 +31,9 @@ export default function App({ initialLang = 'tr' }) {
   const t = translations[lang] || translations.tr;
 
   const [currentUser, setCurrentUser] = useState(() => getAuthUser());
-  const [authChecked, setAuthChecked] = useState(false);
+  // Oturumu olan misafir beklemez; oturum geçersizse istekler kendiliğinden yenisini açar.
+  const [authChecked, setAuthChecked] = useState(() => Boolean(getAuthToken()) && getAuthUser()?.role === 'guest');
+  const [isWaking, setIsWaking] = useState(false);
   const [authError, setAuthError] = useState(false);
   // Eski hesaplar (ör. yerel yönetici) adresin sonuna #giris ekleyerek girebilir.
   const [showLogin, setShowLogin] = useState(() => window.location.hash === '#giris');
@@ -73,7 +75,8 @@ export default function App({ initialLang = 'tr' }) {
 
   const openSession = async () => {
     setAuthError(false);
-    setAuthChecked(false);
+    if (getAuthUser()?.role !== 'guest') setAuthChecked(false);
+    const waking = setTimeout(() => setIsWaking(true), 2500);
     try {
       let user = null;
       if (getAuthToken()) {
@@ -87,6 +90,8 @@ export default function App({ initialLang = 'tr' }) {
     } catch {
       setAuthError(true);
     } finally {
+      clearTimeout(waking);
+      setIsWaking(false);
       setAuthChecked(true);
     }
   };
@@ -144,7 +149,7 @@ export default function App({ initialLang = 'tr' }) {
     fetchQuizzes();
     fetchResults();
     fetchSettings();
-  }, [currentUser]);
+  }, [currentUser?.id]);
 
   const fetchDocuments = async () => {
     const requestToken = getAuthToken();
@@ -406,7 +411,7 @@ export default function App({ initialLang = 'tr' }) {
   if (!authChecked) {
     return (
       <div className="min-h-screen bg-slate-950 text-slate-300 flex items-center justify-center text-sm">
-        Yükleniyor...
+        {isWaking ? 'Sunucu uyanıyor, bu bir dakika kadar sürebilir.' : 'Yükleniyor...'}
       </div>
     );
   }
@@ -457,6 +462,13 @@ export default function App({ initialLang = 'tr' }) {
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-28 xl:pb-6">
         
         {/* Bilgilendirme ve Hata Bildirimleri */}
+        {isWaking && (
+          <div role="status" className="mb-6 px-4 py-3 rounded-2xl bg-slate-900/80 border border-slate-800 text-slate-300 flex items-center gap-2 text-xs sm:text-sm">
+            <Loader2 className="w-4 h-4 shrink-0 animate-spin text-teal-400" />
+            <span>Sunucu uyanıyor, bu bir dakika kadar sürebilir.</span>
+          </div>
+        )}
+
         {bookSync && (
           <div role="status" className="mb-6 px-4 py-3 rounded-2xl bg-slate-900/80 border border-slate-800 text-slate-300 flex items-center gap-2 text-xs sm:text-sm">
             <Loader2 className="w-4 h-4 shrink-0 animate-spin text-teal-400" />

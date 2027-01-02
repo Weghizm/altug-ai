@@ -720,4 +720,5 @@ export default {
   "Tamamlanan test: {}": "تست‌های کامل‌شده: {}",
   "{} soru": "{} سؤال",
   "Düzey: {}": "سطح: {}",
+  "Sunucu uyanıyor, bu bir dakika kadar sürebilir.": "سرور در حال بیدار شدن است؛ ممکن است تا یک دقیقه طول بکشد.",
 };

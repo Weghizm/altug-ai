@@ -720,4 +720,5 @@ export default {
   "Tamamlanan test: {}": "الاختبارات المكتملة: {}",
   "{} soru": "عدد الأسئلة: {}",
   "Düzey: {}": "المستوى: {}",
+  "Sunucu uyanıyor, bu bir dakika kadar sürebilir.": "الخادم يستيقظ، وقد يستغرق ذلك حتى دقيقة.",
 };

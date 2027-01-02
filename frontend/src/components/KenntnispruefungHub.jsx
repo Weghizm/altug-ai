@@ -30,14 +30,23 @@ function SafetyAlerts({ items, isDe }) {
   );
 }
 
+const OVERVIEW_KEY = 'sinav_genel_bakis';
+
+// Sunucu uyanırken Genel Bakış boş kalmasın diye son bilgiler bu cihazda durur (yalnızca misafirde).
+function savedOverview(user) {
+  if (user?.role !== 'guest') return null;
+  try { return JSON.parse(localStorage.getItem(OVERVIEW_KEY)); } catch { return null; }
+}
+
 export default function KenntnispruefungHub({ lang = 'tr', documents = [], selectedDocId, currentUser, providerKeys, onSettingsChanged, onOpenLibrary }) {
   const isDe = lang === 'de';
 
   const [subMode, setSubMode] = useDraft('kp:subMode', 'overview'); // 'overview' | 'oral' | 'practical' | 'fsp' | 'anamnesis'
-  const [curriculum, setCurriculum] = useState(null);
-  const [progress, setProgress] = useState(null);
-  const [attempts, setAttempts] = useState([]);
-  const [loadingInit, setLoadingInit] = useState(true);
+  const [lastOverview] = useState(() => savedOverview(currentUser));
+  const [curriculum, setCurriculum] = useState(lastOverview?.curriculum || null);
+  const [progress, setProgress] = useState(lastOverview?.progress || null);
+  const [attempts, setAttempts] = useState(lastOverview?.attempts || []);
+  const [loadingInit, setLoadingInit] = useState(!lastOverview?.curriculum);
 
   // Shared generation options
   const [examLang, setExamLang] = useDraft('kp:examLang', lang);
@@ -205,6 +214,10 @@ export default function KenntnispruefungHub({ lang = 'tr', documents = [], selec
         setCurriculum(data.curriculum);
         setProgress(data.progress);
         setAttempts(data.attempts || []);
+        if (currentUser?.role === 'guest') {
+          const { curriculum: plan, progress: done, attempts: tries } = data;
+          try { localStorage.setItem(OVERVIEW_KEY, JSON.stringify({ curriculum: plan, progress: done, attempts: tries })); } catch { /* depo dolu: yalnızca hızlı açılış olmaz */ }
+        }
         saveRecordsOnDevice();
       }
     } catch (err) {

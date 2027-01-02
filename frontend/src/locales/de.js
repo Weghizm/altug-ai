@@ -241,4 +241,5 @@ export default {
   "Tamamlanan test: {}": "Abgeschlossene Tests: {}",
   "{} soru": "Fragen: {}",
   "Düzey: {}": "Niveau: {}",
+  "Sunucu uyanıyor, bu bir dakika kadar sürebilir.": "Der Server wacht auf. Das kann bis zu einer Minute dauern.",
 };

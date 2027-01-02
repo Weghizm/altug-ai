@@ -14,15 +14,23 @@ def extract_pdf_structure(filepath: str) -> Dict[str, Any]:
 
     doc = fitz.open(filepath)
     page_count = len(doc)
+    toc = doc.get_toc(simple=True)
+    # Başlık taraması yavaştır, yalnızca içindekiler tablosu yetersizse yapılır.
+    needs_headings = sum(1 for item in toc if item[1].strip()) < 2
+    candidates = {}
     pages = []
     for page in doc:
-        pages.append(page.get_text("text"))
+        # Metin ve başlıklar aynı çözümlemeden okunur: sayfa iki kez çözümlenmez.
+        # Resimler istenmez: taranmış sayfalarda belleği şişirirler.
+        textpage = page.get_textpage(flags=fitz.TEXTFLAGS_TEXT)
+        pages.append(page.get_text("text", textpage=textpage))
+        if needs_headings and len(candidates) < MAX_HEADINGS:
+            collect_headings(page.get_text("dict", textpage=textpage), len(pages), candidates)
         # MuPDF önbelleği büyük kitaplarda sunucu belleğini doldurmasın.
         if len(pages) % 25 == 0:
             fitz.TOOLS.store_shrink(100)
     
     # 1. Adım: PDF Dahili İçindekiler Tablosu (TOC / Bookmarks) Kontrolü
-    toc = doc.get_toc(simple=True)
     topics = []
     
     if toc and len(toc) > 0:
@@ -55,8 +63,8 @@ def extract_pdf_structure(filepath: str) -> Dict[str, Any]:
             })
             
     # 2. Adım: Eğer TOC yoksa veya çok az konu varsa, Başlık ve Font Analizi Yap
-    if len(topics) < 2:
-        detected_topics = detect_headings_by_text(doc, pages)
+    if needs_headings:
+        detected_topics = heading_topics(candidates, pages)
         if detected_topics and len(detected_topics) > len(topics):
             topics = detected_topics
             
@@ -76,71 +84,35 @@ def extract_pdf_structure(filepath: str) -> Dict[str, Any]:
         "pages": pages,
     }
 
-def detect_headings_by_text(doc: fitz.Document, pages: List[str]) -> List[Dict[str, Any]]:
-    """
-    Sayfaları tarayarak font büyüklüğü, kalınlık ve başlık kalıplarına göre konuları tespit eder.
-    """
-    candidates = []
-    heading_patterns = [
-        re.compile(r'^(BÖLÜM|Bölüm|CHAPTER|Chapter|ÜNİTE|Ünite|KONU|Konu)\s*([0-9IVXLCDM]+)?[:.\s\-]+(.+)', re.IGNORECASE),
-        re.compile(r'^([0-9]{1,2}\.[0-9]{0,2})\s+([A-ZÇĞİÖŞÜ][A-Za-zÇĞİÖŞÜa-z0-9\s,\-–/()]{3,80})$'),
-        re.compile(r'^([A-ZÇĞİÖŞÜ0-9\s,\-–/()]{4,70})$'), # Tümü büyük harf başlıklar
-    ]
-    
-    for page_idx in range(len(doc)):
-        page_num = page_idx + 1
-        page = doc[page_idx]
-        # Resimler istenmez: taranmış sayfalarda belleği şişirirler.
-        blocks = page.get_text("dict", flags=fitz.TEXTFLAGS_TEXT).get("blocks", [])
-        if page_num % 25 == 0:
-            fitz.TOOLS.store_shrink(100)
-        
-        for b in blocks:
-            if b.get("type") != 0: # Sadece metin blokları
-                continue
-            for line in b.get("lines", []):
-                line_text = "".join(span.get("text", "") for span in line.get("spans", [])).strip()
-                if not line_text or len(line_text) < 4 or len(line_text) > 90:
-                    continue
-                
-                # Sayfa numarası veya üstbilgi/altbilgi elenmesi
-                if line_text.isdigit() or re.match(r'^(sayfa|page|\d+/\d+)', line_text, re.IGNORECASE):
-                    continue
-                
-                # İlk span'in font boyutu ve kalınlığı
-                spans = line.get("spans", [])
-                max_size = max((s.get("size", 10) for s in spans), default=10)
-                is_bold = any(("bold" in s.get("font", "").lower() or s.get("flags", 0) & 2 != 0) for s in spans)
-                
-                is_heading = False
-                matched_title = line_text
-                
-                for pat in heading_patterns:
-                    match = pat.match(line_text)
-                    if match:
-                        is_heading = True
-                        break
-                
-                # Font boyutu belirgin şekilde büyükse (örn >= 13pt) ve kalınsa başlık say
-                if max_size >= 14.0 or (max_size >= 12.0 and is_bold):
-                    is_heading = True
-                
-                if is_heading:
-                    # Yinelenen başlık kontrolü
-                    if not any(c["title"].lower() == matched_title.lower() for c in candidates):
-                        candidates.append({
-                            "title": matched_title,
-                            "page": page_num,
-                            "size": max_size
-                        })
+MAX_HEADINGS = 40
+_HEADING_PATTERNS = [
+    re.compile(r'^(BÖLÜM|Bölüm|CHAPTER|Chapter|ÜNİTE|Ünite|KONU|Konu)\s*([0-9IVXLCDM]+)?[:.\s\-]+(.+)', re.IGNORECASE),
+    re.compile(r'^([0-9]{1,2}\.[0-9]{0,2})\s+([A-ZÇĞİÖŞÜ][A-Za-zÇĞİÖŞÜa-z0-9\s,\-–/()]{3,80})$'),
+    re.compile(r'^([A-ZÇĞİÖŞÜ0-9\s,\-–/()]{4,70})$'),  # Tümü büyük harf başlıklar
+]
+_PAGE_NUMBER = re.compile(r'^(sayfa|page|\d+/\d+)', re.IGNORECASE)
 
-    # Konu aralıklarını yapılandır
+
+def collect_headings(page_dict: Dict[str, Any], page_num: int, candidates: Dict[str, Dict[str, Any]]) -> None:
+    """Font büyüklüğü, kalınlık ve başlık kalıplarına göre başlıkları toplar; yinelenen başlık atlanır."""
+    for block in page_dict.get("blocks", []):
+        for line in block.get("lines", []):
+            spans = line.get("spans", [])
+            title = "".join(span.get("text", "") for span in spans).strip()
+            # Sayfa numarası veya üstbilgi/altbilgi elenir.
+            if not 4 <= len(title) <= 90 or title.isdigit() or _PAGE_NUMBER.match(title):
+                continue
+            size = max((s.get("size", 10) for s in spans), default=10)
+            is_bold = any("bold" in s.get("font", "").lower() or s.get("flags", 0) & 2 != 0 for s in spans)
+            if size >= 14.0 or (size >= 12.0 and is_bold) or any(p.match(title) for p in _HEADING_PATTERNS):
+                candidates.setdefault(title.lower(), {"title": title, "page": page_num})
+
+
+def heading_topics(found: Dict[str, Dict[str, Any]], pages: List[str]) -> List[Dict[str, Any]]:
     topics = []
-    page_count = len(doc)
-    
-    # En fazla 40 anlamlı konu başlığı al
-    candidates = candidates[:40]
-    
+    page_count = len(pages)
+    candidates = list(found.values())[:MAX_HEADINGS]
+
     for i, c in enumerate(candidates):
         start_p = c["page"]
         next_p = candidates[i+1]["page"] if i + 1 < len(candidates) else page_count

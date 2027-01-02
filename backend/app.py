@@ -1501,7 +1501,14 @@ async def fsp_evaluate_endpoint(req: FspTalkRequest, current_user: dict = Depend
 
 FRONTEND_DIST = Path(__file__).resolve().parent.parent / "frontend" / "dist"
 if FRONTEND_DIST.exists():
-    app.mount("/assets", StaticFiles(directory=str(FRONTEND_DIST / "assets")), name="assets")
+    class HashedAssets(StaticFiles):
+        """Dosya adları içeriğe göre değişir; tarayıcı bir daha sormadan saklayabilir."""
+        def file_response(self, *args, **kwargs):
+            response = super().file_response(*args, **kwargs)
+            response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+            return response
+
+    app.mount("/assets", HashedAssets(directory=str(FRONTEND_DIST / "assets")), name="assets")
     
     @app.get("/{full_path:path}")
     async def serve_frontend(full_path: str):
